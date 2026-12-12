@@ -61,6 +61,22 @@ class _StubBackbone(nn.Module):
         return {"x_norm_clstoken": p.mean(dim=1), "x_norm_patchtokens": p}
 
 
+def _hub_load(hub):
+    """torch.hub.load, falling back to the local hub cache when GitHub is
+    unreachable (the repo and weights are cached after the first download)."""
+    repo, name = hub
+    try:
+        return torch.hub.load(repo, name, verbose=False)
+    except Exception as err:                                  # network / 5xx
+        import os
+        local = os.path.join(torch.hub.get_dir(), repo.replace("/", "_") + "_main")
+        if not os.path.isdir(local):
+            raise
+        print("frozen_encoder: hub load failed ({0}); using cached {1}".format(
+            err.__class__.__name__, local))
+        return torch.hub.load(local, name, source="local", verbose=False)
+
+
 class FrozenEncoder(nn.Module):
     def __init__(self, name="dinov2_vits14", pool_grid=4, res=224, device=None, half=True):
         super().__init__()
@@ -78,7 +94,7 @@ class FrozenEncoder(nn.Module):
         if spec["hub"] is None:
             backbone = _StubBackbone(self.dim, self.patch)
         else:
-            backbone = torch.hub.load(*spec["hub"], verbose=False)
+            backbone = _hub_load(spec["hub"])
         self.backbone = backbone.to(self.device).eval()
         for p in self.backbone.parameters():
             p.requires_grad_(False)

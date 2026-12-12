@@ -63,10 +63,25 @@ def symexp(x):
 def privileged_targets(priv):
     """12-dim privileged target stream (hunting_env layout) -> aux targets
     (...,4) = [sin(bearing), cos(bearing), dist_norm, in_range] and a validity
-    mask (...,) = target sensed. Training labels only; never a model input."""
+    mask (...,) = target sensed. Training labels only; never a model input.
+    (Extra trailing dims, e.g. the hazard offset, are ignored here.)"""
     h = priv[..., 7] * 3.141592653589793
     targets = torch.stack([torch.sin(h), torch.cos(h), priv[..., 6], priv[..., 9]], dim=-1)
     return targets, (priv[..., 11] > 0.5).float()
+
+
+HAZARD_SCALE = 8.0
+
+
+def hazard_targets(priv):
+    """Hazard offset appended to the privileged stream (dims 12:15 =
+    [dx, dz, is_lava] to the nearest pit / lava cell, hunting_env
+    info["hazard_rel"]) -> targets (...,3) = [dx/8, dz/8, is_lava] and a validity
+    mask (no hazard recorded = all-zero offset)."""
+    hz = priv[..., 12:15]
+    targets = torch.stack([hz[..., 0] / HAZARD_SCALE, hz[..., 1] / HAZARD_SCALE, hz[..., 2]], dim=-1)
+    valid = ((hz[..., 0].abs() + hz[..., 1].abs()) > 1e-6).float()
+    return targets, valid
 
 
 def _stack_states(states):
@@ -266,11 +281,21 @@ class RSSM(nn.Module):
     def get_feat(state):
         return torch.cat([state["stoch"], state["deter"]], dim=-1)
 
-    def kl_loss(self, post, prior):
-        """KL(post || prior), summed over the stochastic dims -> (B,L) (or (B,) for single-step states)."""
+    def kl_loss(self, post, prior, balance=None):
+        """KL(post || prior), summed over the stochastic dims -> (B,L) (or (B,) for single-step states).
+        balance (DreamerV2 KL balancing, e.g. 0.8): the prior gets `balance` of
+        the gradient (posterior detached) and the posterior 1 - balance (prior
+        detached), so the dream is pulled toward what the encoder sees more than
+        the encoder is pulled toward the dream. Value is the plain KL either way."""
         post_dist  = torch.distributions.Normal(post["mean"], post["std"])
         prior_dist = torch.distributions.Normal(prior["mean"], prior["std"])
-        return torch.distributions.kl_divergence(post_dist, prior_dist).sum(-1)
+        if balance is None:
+            return torch.distributions.kl_divergence(post_dist, prior_dist).sum(-1)
+        post_sg  = torch.distributions.Normal(post["mean"].detach(), post["std"].detach())
+        prior_sg = torch.distributions.Normal(prior["mean"].detach(), prior["std"].detach())
+        kl_prior = torch.distributions.kl_divergence(post_sg, prior_dist).sum(-1)
+        kl_post  = torch.distributions.kl_divergence(post_dist, prior_sg).sum(-1)
+        return balance * kl_prior + (1.0 - balance) * kl_post
 
 
 class VideoWorldModel(nn.Module):
@@ -323,16 +348,38 @@ class VideoWorldModel(nn.Module):
         # evaluates the heads on exactly these prior features.
         self.reward_on_next = bool(getattr(cfg, "VWM_REWARD_ON_NEXT", False))
         head_in = feat_dim if self.reward_on_next else feat_dim + self.n_actions
-        self.reward_head = _make_mlp_head(head_in, cfg.WM_HEAD_HIDDEN, 1)
         # Optional reward ensemble (VWM_REWARD_ENSEMBLE = K > 1): K-1 extra,
         # independently initialised reward heads trained on the same targets.
         # They agree on familiar states and disagree away from the data, so their
         # spread measures how much the reward prediction can be trusted.
         # reward_head stays member 0, so single-head checkpoints keep loading.
         n_extra = max(0, int(getattr(cfg, "VWM_REWARD_ENSEMBLE", 1)) - 1)
+        # VWM_REWARD_TWOHOT: each reward head is a categorical over symlog-spaced
+        # bins (DreamerV3 two-hot regression); the rare +100 kill becomes its
+        # own bin instead of a tail the MSE head shrinks toward zero.
+        self.twohot = bool(getattr(cfg, "VWM_REWARD_TWOHOT", False))
+        n_out = 1
+        if self.twohot:
+            n_bins = int(getattr(cfg, "VWM_REWARD_BINS", 61))
+            self.register_buffer("reward_bins", torch.linspace(-6.0, 6.0, n_bins))   # symlog(+-200)
+            n_out = n_bins
+        self.reward_head = _make_mlp_head(head_in, cfg.WM_HEAD_HIDDEN, n_out)
         self.reward_extra = nn.ModuleList(
-            [_make_mlp_head(head_in, cfg.WM_HEAD_HIDDEN, 1) for _ in range(n_extra)])
+            [_make_mlp_head(head_in, cfg.WM_HEAD_HIDDEN, n_out) for _ in range(n_extra)])
         self.cont_head   = _make_mlp_head(head_in, cfg.WM_HEAD_HIDDEN, 1)
+        # Latent overshooting (PlaNet/DreamerV1): open-loop priors d = 2..K steps
+        # ahead are also trained to match the (detached) posterior, and the aux
+        # head reads them, so what the posterior knows survives in the dream.
+        self.overshoot_k = int(getattr(cfg, "VWM_OVERSHOOT_K", 0))
+        self.overshoot_scale = float(getattr(cfg, "VWM_OVERSHOOT_SCALE", 1.0))
+        self.overshoot_priv = bool(getattr(cfg, "VWM_OVERSHOOT_PRIV", True))
+        # Token loss weighting: "mean" (per element) or "var" (each token element
+        # weighted by its temporal variance within the window: what changes in
+        # the camera counts, the static background does not).
+        self.token_weight = str(getattr(cfg, "VWM_TOKEN_WEIGHT", "mean"))
+        # Reward-loss weight for large-magnitude steps (|r| >= 20: kills, hazard deaths).
+        self.kill_weight = float(getattr(cfg, "VWM_KILL_WEIGHT", 1.0))
+        self.kl_balance = getattr(cfg, "WM_KL_BALANCE", None)       # DreamerV2 KL balancing (e.g. 0.8)
 
         # Reward head regresses symlog(r) (DreamerV3) so a rare +100 kill doesn't
         # dominate the loss; predictions are symexp'd back. Off by default.
@@ -341,8 +388,12 @@ class VideoWorldModel(nn.Module):
         # target (bearing/distance/in-range) — from posterior AND prior features,
         # so imagination keeps tracking it too. Labels only; inputs stay pixels.
         self.priv_aux = getattr(cfg, "VWM_PRIV_AUX", False)
+        # VWM_HAZARD_AUX: the aux head also regresses the offset to the nearest
+        # hazard (training labels only), so the latent has to encode where the
+        # pit / lava is and imagination can see the agent walking into it.
+        self.hazard_aux = self.priv_aux and bool(getattr(cfg, "VWM_HAZARD_AUX", False))
         if self.priv_aux:
-            self.priv_head = _make_mlp_head(feat_dim, cfg.WM_HEAD_HIDDEN, 4)
+            self.priv_head = _make_mlp_head(feat_dim, cfg.WM_HEAD_HIDDEN, 4 + (3 if self.hazard_aux else 0))
 
     # ── Encoding ─────────────────────────────────────────────────────────────
     def _embed(self, frames, vecs):
@@ -412,9 +463,8 @@ class VideoWorldModel(nn.Module):
         profit from steering into states where the reward head is guessing.
         return_std=True also returns that std (zeros for a single head)."""
         feat_act = self.head_input(feat, action_onehot)
-        preds = [self.reward_head(feat_act).squeeze(-1)] + [h(feat_act).squeeze(-1) for h in self.reward_extra]
-        preds = torch.stack(preds)                                  # (K, ...)
-        if self.symlog_reward:
+        preds = torch.stack(self._reward_outputs(feat_act))        # (K, ...)
+        if self.symlog_reward or self.twohot:
             preds = symexp(preds)
         reward = preds.mean(0)
         std = preds.std(0, unbiased=False) if preds.shape[0] > 1 else torch.zeros_like(reward)
@@ -424,6 +474,75 @@ class VideoWorldModel(nn.Module):
         if return_std:
             return reward, cont, std
         return reward, cont
+
+    def _reward_outputs(self, feat_act):
+        """Per-member reward in symlog space when symlog/two-hot, else raw: list of K tensors."""
+        outs = []
+        for h in [self.reward_head] + list(self.reward_extra):
+            o = h(feat_act)
+            if self.twohot:
+                o = (torch.softmax(o, -1) * self.reward_bins).sum(-1)
+            else:
+                o = o.squeeze(-1)
+            outs.append(o)
+        return outs
+
+    def _reward_loss(self, feat_act, rewards, mask):
+        """Masked reward loss over all ensemble members: MSE on (symlog) reward,
+        or two-hot cross-entropy; large |r| steps up-weighted by kill_weight."""
+        w = mask * torch.where(rewards.abs() >= 20.0, torch.full_like(rewards, self.kill_weight), torch.ones_like(rewards))
+        w_sum = w.sum().clamp_min(1e-8)
+        total = 0.0
+        heads = [self.reward_head] + list(self.reward_extra)
+        if self.twohot:
+            y = symlog(rewards).clamp(self.reward_bins[0], self.reward_bins[-1])
+            n = self.reward_bins.numel()
+            step = (self.reward_bins[-1] - self.reward_bins[0]) / (n - 1)
+            pos = (y - self.reward_bins[0]) / step
+            lo = pos.floor().long().clamp(0, n - 1); hi = (lo + 1).clamp(0, n - 1)
+            w_hi = (pos - lo.float()).clamp(0, 1); w_lo = 1.0 - w_hi
+            target = torch.zeros(rewards.shape + (n,), device=rewards.device)
+            target.scatter_add_(-1, lo.unsqueeze(-1), w_lo.unsqueeze(-1))
+            target.scatter_add_(-1, hi.unsqueeze(-1), w_hi.unsqueeze(-1))
+            for h in heads:
+                logp = torch.log_softmax(h(feat_act), -1)
+                total = total + (-(target * logp).sum(-1) * w).sum() / w_sum
+        else:
+            target = symlog(rewards) if self.symlog_reward else rewards
+            for h in heads:
+                total = total + (((h(feat_act).squeeze(-1) - target) ** 2) * w).sum() / w_sum
+        return total / len(heads)
+
+    def _overshoot_loss(self, posts, priors, prev_actions, mask, targets=None, sensed=None):
+        """Open-loop priors d = 2..K steps ahead: KL(post_t.detach() || prior_d[t])
+        (free-nats clamped) plus the aux head on their features (if enabled).
+        prior_d[t] for t >= d-1 is reached from prior_{d-1}[t-1] with a_{t-1}."""
+        L = mask.shape[1]
+        state = {k: priors[k] for k in ("deter", "stoch", "mean", "std")}   # d=1, aligned to t=0..L-1
+        post_d = {k: v.detach() for k, v in posts.items()}
+        l_kl, l_priv, n = 0.0, 0.0, 0
+        for d in range(2, self.overshoot_k + 1):
+            if L - (d - 1) < 1:
+                break
+            prev = {k: v[:, :-1] for k, v in state.items()}                # predicts t = d-2 .. L-2
+            B, T = prev["deter"].shape[:2]
+            flat = {k: v.reshape(B * T, -1) for k, v in prev.items()}
+            act = prev_actions[:, d - 1:].reshape(B * T, -1)               # a_{t-1} for t = d-1 .. L-1
+            nxt = self.rssm.img_step(flat, act)
+            state = {k: v.reshape(B, T, -1) for k, v in nxt.items()}       # predicts t = d-1 .. L-1
+            post_slice = {k: v[:, d - 1:] for k, v in post_d.items()}
+            m = mask[:, d - 1:]
+            kl = torch.clamp(self.rssm.kl_loss(post_slice, state), min=self.free_nats)   # post already detached
+            l_kl = l_kl + (kl * m).sum() / m.sum().clamp_min(1e-8)
+            if self.overshoot_priv and self.priv_aux and targets is not None:
+                w = m * sensed[:, d - 1:]
+                feat = self.rssm.get_feat(state)
+                l_priv = l_priv + (((self.priv_head(feat)[..., :4] - targets[:, d - 1:]) ** 2).sum(-1) * w).sum() / w.sum().clamp_min(1e-8)
+            n += 1
+        if n == 0:
+            z = torch.zeros((), device=mask.device)
+            return z, z
+        return l_kl / n, l_priv / n
 
     @torch.no_grad()
     def encode_step(self, state, prev_action_onehot, frame, vec):
@@ -501,19 +620,24 @@ class VideoWorldModel(nn.Module):
         eps = 1e-8
         mask_sum = mask.sum().clamp_min(eps)
         feat_act = self._head_input_seq(feat, posts, priors, actions_onehot)
-        reward_pred = self.reward_head(feat_act).squeeze(-1)
         cont_logit  = self.cont_head(feat_act).squeeze(-1)
 
-        l_feat = (((self.feat_decoder(feat) - tokens) ** 2).mean(dim=(-1, -2)) * mask).sum() / mask_sum
+        sq = (self.feat_decoder(feat) - tokens) ** 2
+        if self.token_weight == "var":
+            m4 = mask[:, :, None, None]
+            n_t = m4.sum(1, keepdim=True).clamp_min(1.0)
+            mu = (tokens * m4).sum(1, keepdim=True) / n_t
+            var = (((tokens - mu) ** 2) * m4).sum(1, keepdim=True) / n_t          # (B,1,T,D)
+            w = var + 0.1 * var.mean(dim=(-1, -2), keepdim=True)
+            w = w / w.mean(dim=(-1, -2), keepdim=True).clamp_min(1e-8)
+            sq = sq * w
+        l_feat = (sq.mean(dim=(-1, -2)) * mask).sum() / mask_sum
         l_vec  = (((self.vec_head(feat) - vecs) ** 2).sum(dim=-1) * mask).sum() / (mask_sum * self.vec_size)
-        reward_target = symlog(rewards) if self.symlog_reward else rewards
-        l_reward = (((reward_pred - reward_target) ** 2) * mask).sum() / mask_sum
-        for head in self.reward_extra:                          # ensemble members, same target
-            l_reward = l_reward + (((head(feat_act).squeeze(-1) - reward_target) ** 2) * mask).sum() / mask_sum
-        l_reward = l_reward / (1 + len(self.reward_extra))
+        l_reward = self._reward_loss(feat_act, rewards, mask)
         l_cont = (F.binary_cross_entropy_with_logits(cont_logit, 1.0 - dones, reduction="none")
                   * mask).sum() / mask_sum
-        l_kl = (torch.clamp(self.rssm.kl_loss(posts, priors), min=self.free_nats) * mask).sum() / mask_sum
+        l_kl = (torch.clamp(self.rssm.kl_loss(posts, priors, balance=self.kl_balance), min=self.free_nats)
+                * mask).sum() / mask_sum
 
         # Thumbnail decoder: visualisation only — the stop-grad keeps pixel
         # reconstruction from shaping the latent the policy acts on.
@@ -525,33 +649,54 @@ class VideoWorldModel(nn.Module):
             l_thumb = (((recon - target) ** 2).sum(dim=(2, 3, 4)) * mask).sum() / (mask_sum * n_pix)
 
         l_priv = torch.zeros((), device=feat.device)
+        l_haz = torch.zeros((), device=feat.device)
+        targets = sensed = None
         if self.priv_aux and priv is not None:
             targets, sensed = privileged_targets(priv.float())
             w = mask * sensed
             w_sum = w.sum().clamp_min(eps)
             prior_feat = self.rssm.get_feat(priors)
+            hz_t = hz_w = None
+            if self.hazard_aux and priv.shape[-1] >= 15:
+                hz_t, hz_valid = hazard_targets(priv.float())
+                hz_w = mask * hz_valid
             for f in (feat, prior_feat):
-                l_priv = l_priv + (((self.priv_head(f) - targets) ** 2).sum(-1) * w).sum() / w_sum
+                out = self.priv_head(f)
+                l_priv = l_priv + (((out[..., :4] - targets) ** 2).sum(-1) * w).sum() / w_sum
+                if hz_t is not None:
+                    l_haz = l_haz + (((out[..., 4:7] - hz_t) ** 2).sum(-1) * hz_w).sum() / hz_w.sum().clamp_min(eps)
             l_priv = 0.5 * l_priv
+            l_haz = 0.5 * l_haz
+
+        l_os_kl = l_os_priv = torch.zeros((), device=feat.device)
+        if self.overshoot_k >= 2:
+            l_os_kl, l_os_priv = self._overshoot_loss(posts, priors, self._shift_actions(actions_onehot),
+                                                      mask, targets, sensed)
 
         total = (
+            self.kl_scale * self.overshoot_scale * l_os_kl
+            + getattr(self.cfg, "VWM_W_PRIV", 1.0) * self.overshoot_scale * l_os_priv
+            + 
             self.cfg.VWM_W_IMAGE   * l_feat
             + self.cfg.VWM_W_PROPRIO * l_vec
             + self.cfg.VWM_W_REWARD  * l_reward
             + self.cfg.VWM_W_CONT    * l_cont
             + self.kl_scale          * l_kl
             + getattr(self.cfg, "VWM_W_THUMB", 1.0) * l_thumb
-            + getattr(self.cfg, "VWM_W_PRIV", 1.0) * l_priv
+            + getattr(self.cfg, "VWM_W_PRIV", 1.0) * (l_priv + getattr(self.cfg, "VWM_W_HAZARD", 1.0) * l_haz)
         )
         metrics = {
             "vwm_loss":    total.item(),
             "vwm_feat":    l_feat.item(),
             "vwm_thumb":   l_thumb.item(),
             "vwm_priv":    l_priv.item(),
+            "vwm_haz":     l_haz.item(),
             "vwm_proprio": l_vec.item(),
             "vwm_reward":  l_reward.item(),
             "vwm_cont":    l_cont.item(),
             "vwm_kl":      l_kl.item(),
+            "vwm_os_kl":   l_os_kl.item(),
+            "vwm_os_priv": l_os_priv.item(),
         }
         posts_detached = {k: v.detach() for k, v in posts.items()}
         return total, metrics, posts_detached

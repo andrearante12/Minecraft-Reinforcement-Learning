@@ -77,9 +77,10 @@ class DemoWriter:
         return len(self.index["episodes"])
 
     def begin_episode(self):
-        self._ep = {"jpeg": [], "vecs": [], "actions": [], "rewards": [], "dones": [], "priv": []}
+        self._ep = {"jpeg": [], "vecs": [], "actions": [], "rewards": [], "dones": [], "priv": [],
+                    "hazard": []}
 
-    def add(self, frame, vec, action, reward, done, privileged=None):
+    def add(self, frame, vec, action, reward, done, privileged=None, hazard=None):
         if self._ep is None:
             self.begin_episode()
         frame = np.asarray(frame, dtype=np.uint8)
@@ -92,9 +93,12 @@ class DemoWriter:
         self._ep["dones"].append(float(done))
         if privileged is not None:
             self._ep["priv"].append(np.asarray(privileged, dtype=np.float32))
+        if hazard is not None:
+            self._ep["hazard"].append(np.asarray(hazard, dtype=np.float32))
 
-    def end_episode(self, outcome, source="scripted"):
-        """Write the buffered episode. Returns its file name, or None if empty."""
+    def end_episode(self, outcome, source="scripted", extra=None):
+        """Write the buffered episode. Returns its file name, or None if empty.
+        `extra`: additional index fields for the episode (e.g. world_seed)."""
         ep, self._ep = self._ep, None
         if not ep or not ep["actions"]:
             return None
@@ -111,10 +115,14 @@ class DemoWriter:
         }
         if len(ep["priv"]) == n:
             arrays["privileged"] = np.stack(ep["priv"])
+        if len(ep["hazard"]) == n:
+            arrays["hazard"] = np.stack(ep["hazard"])      # [dx, dz, is_lava] to nearest hazard
         name = "ep_{0:04d}.npz".format(len(self.index["episodes"]) + 1)
         np.savez(os.path.join(self.dir, name), **arrays)
-        self.index["episodes"].append(
-            {"file": name, "steps": n, "outcome": outcome, "source": source})
+        entry = {"file": name, "steps": n, "outcome": outcome, "source": source}
+        if extra:
+            entry.update(extra)
+        self.index["episodes"].append(entry)
         tmp = os.path.join(self.dir, "index.json.tmp")
         with open(tmp, "w") as f:
             json.dump(self.index, f, indent=1)
@@ -128,6 +136,8 @@ def load_episode(demo_dir, entry, frames=True):
         ep = {k: z[k] for k in ("vecs", "actions", "rewards", "dones")}
         if "privileged" in z:
             ep["privileged"] = z["privileged"]
+        if "hazard" in z:
+            ep["hazard"] = z["hazard"]
         if frames:
             data, off = z["jpeg_data"], z["jpeg_offsets"]
             ep["frames"] = np.stack([_jpeg_decode(data[off[t]:off[t + 1]])

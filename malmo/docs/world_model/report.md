@@ -422,3 +422,5 @@ python malmo/rl/evaluation/live_imagination.py --checkpoint <dreamer_ckpt.pt> --
 - **Milestone 2 report (2026-11-04): [milestone2_report.md](milestone2_report.md)** — headline tables, root-cause analysis, fixes, planner, caveats, reproduction.
 - Initial benchmarks (PPO vs Dreamer, 50k steps each, no demos): [results/m2_initial/README.md](results/m2_initial/README.md)
 - Round 2 (shared demo warm start) and the Dreamer-fix progress log: [results/m2_demo_warmstart/README.md](results/m2_demo_warmstart/README.md)
+- Round 4 (2026-11-08, world model only): offline scorecard, exploration data, ablations, live runs m10/m11: [results/m3_world_model/README.md](results/m3_world_model/README.md)
+- Round 5 (2026-11-11): the original DreamerV1 (pixels, continuous actions, as published) as a baseline, two seeds, plus an attribution arm: [results/m4_original_dreamer/README.md](results/m4_original_dreamer/README.md)

@@ -90,8 +90,14 @@ class DreamerVideo(BaseAgent):
         self.hazard_buffer = None
         hz = getattr(cfg, "HAZARD_DEMO_PATH", None)
         if hz:
-            self.hazard_buffer = self._load_demos(hz, outcomes=("stuck_in_pit", "lava", "fell"),
-                                                  assign=False)
+            # HAZARD_DEMO_OUTCOMES: which episode outcomes to keep (None = every
+            # episode, e.g. a merged exploration set of noisy-teacher / random /
+            # hazard walks: world-model data only, never behaviour-cloned).
+            keep = getattr(cfg, "HAZARD_DEMO_OUTCOMES", ("stuck_in_pit", "lava", "fell"))
+            if keep is None:
+                from utils.demo_io import load_index
+                keep = tuple(sorted(set(e.get("outcome", "unknown") for e in load_index(hz)["episodes"])))
+            self.hazard_buffer = self._load_demos(hz, outcomes=keep, assign=False)
 
         # Per-env RSSM posterior state + previous action (for stateful acting).
         self._env_state    = [self._initial_state() for _ in range(n_envs)]
@@ -99,6 +105,7 @@ class DreamerVideo(BaseAgent):
         # Privileged target stream for the CURRENT obs of each env (arrives in
         # the previous step's info; unknown right after reset -> zeros = unsensed).
         self._env_priv = [None] * n_envs
+        self._plan_vetoes, self._plan_steps = 0, 0      # training-time veto planner statistics
 
         # Separate persistent state for select_action() (e.g. evaluate.py callers).
         # LIMITATION: assumes sequential single-episode calls; callers must call
@@ -143,8 +150,11 @@ class DreamerVideo(BaseAgent):
         return int(action.item()), F.one_hot(action, self.n_actions).float()
 
     @torch.no_grad()
-    def _plan_action(self, state):
-        """Lookahead planner (evaluation only; cfg.PLAN_AT_ACT).
+    def _plan_action(self, state, sample=False):
+        """Lookahead planner (cfg.PLAN_AT_ACT at evaluation; PLAN_DURING_TRAINING
+        with sample=True while collecting: the actor's proposal is then sampled,
+        not greedy, so exploration is kept and the world model only steps in
+        to veto a proposal it predicts ends the episode).
 
         The pig's movement is uncertain, so each candidate action is judged over
         several imagined futures, each sampling a different stochastic latent
@@ -162,7 +172,7 @@ class DreamerVideo(BaseAgent):
         gamma = cfg.GAMMA
 
         logits, _ = self.model(rssm.get_feat(state))
-        greedy = int(logits[0].argmax().item())
+        greedy = int(Categorical(logits=logits[0]).sample().item()) if sample else int(logits[0].argmax().item())
         # PLAN_ACTION_SET: the planner only re-decides among these actions (aim /
         # attack by default) and only when the actor itself would pick one of
         # them; locomotion stays with the actor, which the BC anchor keeps away
@@ -178,6 +188,8 @@ class DreamerVideo(BaseAgent):
             cands = masked.topk(C).indices
         else:
             cands = logits[0].topk(C).indices                   # (C,) candidate actions
+            if sample and greedy not in cands.tolist():         # the sampled proposal is always a candidate
+                cands = torch.cat([cands[:-1], torch.tensor([greedy], device=self.device)])
         first = cands.repeat_interleave(K)                      # (C*K,)
         st = {k: v.expand(C * K, -1).contiguous() for k, v in state.items()}
 
@@ -217,6 +229,7 @@ class DreamerVideo(BaseAgent):
             if mode == "veto":
                 if float(p_end[gi]) >= float(getattr(cfg, "PLAN_VETO_P", 0.5)):
                     best = cands[p_end.argmin()]
+                    self._plan_vetoes += 1
                 else:
                     best = cands[gi]
             else:
@@ -267,13 +280,17 @@ class DreamerVideo(BaseAgent):
 
         state = self.world_model.encode_step(
             self._env_state[env_idx], self._env_prev_act[env_idx], inp, vec_t)
-        action, action_onehot = self._act_from_state(state, greedy=False)
+        if getattr(self.cfg, "PLAN_DURING_TRAINING", False):
+            action, action_onehot, _ = self._plan_action(state, sample=True)
+        else:
+            action, action_onehot = self._act_from_state(state, greedy=False)
 
         next_obs, reward, done, info = env.step(action)
         self._real_reward_ema += (float(reward) - self._real_reward_ema) / 2000.0
+        self._plan_steps += 1
         if self.priv_aux:
             store = dict(store, priv=self._priv_or_zeros(self._env_priv[env_idx]))
-            self._env_priv[env_idx] = None if done else info.get("privileged")
+            self._env_priv[env_idx] = None if done else self._priv_from_info(info)
         self.buffer.add_obs(store, vec, action, reward, done)
 
         if done:
@@ -284,9 +301,24 @@ class DreamerVideo(BaseAgent):
             self._env_prev_act[env_idx] = action_onehot
         return next_obs, reward, done, info
 
-    @staticmethod
-    def _priv_or_zeros(priv):
-        return np.zeros(12, np.float32) if priv is None else np.asarray(priv, np.float32)
+    def _priv_dim(self):
+        return 15 if getattr(self.world_model, "hazard_aux", False) else 12
+
+    def _priv_or_zeros(self, priv):
+        return np.zeros(self._priv_dim(), np.float32) if priv is None else np.asarray(priv, np.float32)
+
+    def _priv_from_info(self, info):
+        """Privileged label stream for the NEXT obs from this step's info: the
+        12-dim cow stream, plus [dx, dz, is_lava] to the nearest hazard when
+        the hazard aux target is on (zeros = no hazard recorded)."""
+        p = info.get("privileged")
+        if p is None:
+            return None
+        p = np.asarray(p, np.float32)
+        if self._priv_dim() == 15:
+            hz = info.get("hazard_rel")
+            p = np.concatenate([p, np.zeros(3, np.float32) if hz is None else np.asarray(hz, np.float32)])
+        return p
 
     def collect_steps(self, envs, obs_all):
         """Override BaseAgent's default: obs_all is a Python list of (vec, frame)
@@ -352,25 +384,31 @@ class DreamerVideo(BaseAgent):
             logs.update(self._demo_bc_update(posts, mask, actions, n_demo))
         logs["lr"] = self.current_lr
         logs["entropy_coef"] = self.current_entropy_coef
+        if getattr(self.cfg, "PLAN_DURING_TRAINING", False):
+            logs["plan_veto_rate"] = self._plan_vetoes / max(1, self._plan_steps)
+            self._plan_vetoes, self._plan_steps = 0, 0
         return logs
 
     def _sample_batch(self, batch_size, demo_only=False):
         """Real sequences, with DEMO_WM_FRACTION of rows from demos when loaded.
         Demo rows are always LAST. Returns (numpy batch, n_demo_rows)."""
         have_demo = self.demo_buffer is not None and self.demo_buffer.has_samples()
-        have_hz = (not demo_only and self.hazard_buffer is not None and self.hazard_buffer.has_samples()
-                   and self.buffer.has_samples())
+        # Hazard / exploration rows join every batch that has real or demo rows
+        # (including demo-only pretraining, so the model meets hazard endings and
+        # off-policy actions before the first live step).
+        have_hz = (self.hazard_buffer is not None and self.hazard_buffer.has_samples()
+                   and (demo_only or self.buffer.has_samples()))
         n_hz = 0
         if have_hz:
             n_hz = max(1, int(round(batch_size * getattr(self.cfg, "HAZARD_WM_FRACTION", 0.1))))
         if not have_demo:
-            if n_hz:
+            if n_hz and self.buffer.has_samples():
                 parts = [self.buffer.sample_sequences(batch_size - n_hz),
                          self.hazard_buffer.sample_sequences(n_hz)]
                 return {k: np.concatenate([p[k] for p in parts], axis=0) for k in parts[0]}, 0
             return self.buffer.sample_sequences(batch_size), 0
         if demo_only or not self.buffer.has_samples():
-            n_demo = batch_size
+            n_demo = batch_size - n_hz
         else:
             frac = getattr(self.cfg, "DEMO_WM_FRACTION", 0.1)
             n_demo = min(batch_size - 1 - n_hz, max(1, int(round(batch_size * frac))))
@@ -649,7 +687,13 @@ class DreamerVideo(BaseAgent):
                     continue
                 obs = {"frames": ep["frames"]}
             if self.priv_aux:
-                obs["priv"] = ep.get("privileged", np.zeros((len(ep["actions"]), 12), np.float32))
+                n_ = len(ep["actions"])
+                pv = ep.get("privileged", np.zeros((n_, 12), np.float32)).astype(np.float32)
+                if self._priv_dim() == 15:
+                    hz = ep.get("hazard")
+                    hz = np.zeros((n_, 3), np.float32) if hz is None else hz.astype(np.float32)
+                    pv = np.concatenate([pv, hz], axis=1)
+                obs["priv"] = pv
             buf.add_episode(obs, ep["vecs"], ep["actions"], ep["rewards"], ep["dones"])
         if assign:
             self.demo_buffer = buf

@@ -209,6 +209,7 @@ def main(real):
         envs = [FakeVisionEnv(cfg, seed=10), FakeVisionEnv(cfg, seed=11)]
         obs = [e.reset() for e in envs]
         key_sets, n_updates = set(), 0
+        cfg.PLAN_DURING_TRAINING, cfg.PLAN_MODE = True, "veto"     # training-time veto planner path
         for _ in range(120):
             obs, _, dones, _ = agent.collect_steps(envs, obs)
             for i, d in enumerate(dones):

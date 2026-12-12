@@ -34,6 +34,7 @@ import argparse
 import time
 import functools
 import math
+import random
 
 print = functools.partial(print, flush=True)
 
@@ -200,26 +201,40 @@ def run_vision(args, cfg):
     print("=" * 60)
 
     no_target = [0.0] * 6 + [1.0, 0.0, 0.0, 0.0, 1.0, 0.0]   # the env's "not visible" stream
+    no_hazard = [0.0, 0.0, 0.0]
+    rng = random.Random(args.seed)
+    source = ("random" if args.random else "scripted") + ("+eps{0}".format(args.epsilon) if args.epsilon else "")
     kills = 0
     try:
         for ep_idx in range(args.episodes):
             vec, frame = env.reset()
             priv, hz, mem, total, outcome = None, None, {}, 0.0, "timeout"
+            world_seed, held, hold_left = None, 0, 0
             writer.begin_episode()
             for _ in range(max_steps):
-                if args.hazard:
+                if args.random:
+                    # Random policy with action persistence (1-6 steps), so the
+                    # data covers what each action does over several steps.
+                    if hold_left <= 0:
+                        held, hold_left = rng.randrange(cfg.N_ACTIONS), rng.randint(1, 6)
+                    action, hold_left = held, hold_left - 1
+                elif args.hazard:
                     action = scripted_action_hazard(vec, hz, cfg, mem)
                 else:
                     action = scripted_action_vision(vec, priv, cfg, mem)
+                if args.epsilon and rng.random() < args.epsilon:
+                    action = rng.randrange(cfg.N_ACTIONS)      # noisy teacher: off-policy actions
                 (next_vec, next_frame), reward, done, info = env.step(action)
                 writer.add(frame, vec, action, reward, done,
-                           privileged=priv if priv is not None else no_target)
+                           privileged=priv if priv is not None else no_target,
+                           hazard=hz if hz is not None else no_hazard)
                 total += reward
                 vec, frame, priv, hz = next_vec, next_frame, info.get("privileged"), info.get("hazard_rel")
+                world_seed = info.get("world_seed", world_seed)
                 if done:
                     outcome = info.get("outcome", "unknown")
                     break
-            name = writer.end_episode(outcome, source="scripted")
+            name = writer.end_episode(outcome, source=source, extra={"world_seed": world_seed})
             kills += int(outcome == "killed")
             print("Episode {0}/{1}: {2}  reward {3:.1f}  -> {4}".format(
                 ep_idx + 1, args.episodes, outcome, total, name))
@@ -248,6 +263,12 @@ def parse_args():
                              "(hazard endings for the world model; output dir gets a _hazard suffix)")
     parser.add_argument("--max-steps", type=int, default=None,
                         help="Max steps per episode (default: cfg.MAX_STEPS)")
+    parser.add_argument("--epsilon", type=float, default=0.0,
+                        help="vision envs: take a uniformly random action with this probability "
+                             "(noisy teacher: world-model data for actions the teacher never takes)")
+    parser.add_argument("--random", action="store_true",
+                        help="vision envs: random policy with action persistence instead of the teacher")
+    parser.add_argument("--seed", type=int, default=0, help="RNG seed for --epsilon / --random")
     return parser.parse_args()
 
 

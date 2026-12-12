@@ -499,7 +499,7 @@ class HuntingEnv:
             "yaw":        float(obs_dict.get("Yaw",   0.0)),
             "pitch":      float(obs_dict.get("Pitch", 0.0)),
             "on_ground":  int(obs_dict.get("OnGround", False)),
-            "action":     self.actions[action][0],
+            "action":     self._action_name(action),
             "target_dist": float(self._tgt_dist),
             "target_life": float(self._tgt_life),
             "killed":     int(outcome == "killed"),
@@ -564,8 +564,16 @@ class HuntingEnv:
         return random.uniform(lo, hi), random.uniform(lo, hi)
 
     # ── Action execution ─────────────────────────────────────────────────────
-    def _take_action(self, action_idx):
-        name, cmds_on, cmds_off = self.actions[action_idx]
+    # Continuous action layout (a list/array instead of an index): the same
+    # Malmo commands the discrete presets use, each with its own magnitude in
+    # [-1, 1]; attack and jump are binary (on when > 0). Used by the original
+    # DreamerV1 baseline (algos/dreamer_v1.py); the discrete agents are untouched.
+    CONTINUOUS_DIMS = ("move", "strafe", "turn", "pitch", "attack", "jump")
+
+    def _take_action(self, action):
+        if not isinstance(action, (int, np.integer)):
+            return self._take_continuous(action)
+        name, cmds_on, cmds_off = self.actions[action]
         # Cancel residual camera velocity from Minecraft's native mouse look
         self._agent_host.sendCommand("pitch 0")
         self._agent_host.sendCommand("turn 0")
@@ -574,6 +582,29 @@ class HuntingEnv:
         time.sleep(self.cfg.STEP_DURATION)
         for cmd in cmds_off:
             self._agent_host.sendCommand(cmd)
+
+    def _take_continuous(self, action):
+        a = [max(-1.0, min(1.0, float(v))) for v in action]
+        a += [0.0] * (len(self.CONTINUOUS_DIMS) - len(a))
+        move, strafe, turn, pitch, attack, jump = a[:6]
+        self._agent_host.sendCommand("pitch 0")
+        self._agent_host.sendCommand("turn 0")
+        self._agent_host.sendCommand("move {0:.3f}".format(move))
+        self._agent_host.sendCommand("strafe {0:.3f}".format(strafe))
+        self._agent_host.sendCommand("turn {0:.3f}".format(0.5 * turn))      # same max rate as the presets
+        self._agent_host.sendCommand("pitch {0:.3f}".format(0.5 * pitch))
+        if jump > 0:
+            self._agent_host.sendCommand("jump 1")
+        if attack > 0:
+            self._agent_host.sendCommand("attack 1")
+        time.sleep(self.cfg.STEP_DURATION)
+        for cmd in ("move 0", "strafe 0", "turn 0", "pitch 0", "jump 0", "attack 0"):
+            self._agent_host.sendCommand(cmd)
+
+    def _action_name(self, action):
+        if isinstance(action, (int, np.integer)):
+            return self.actions[action][0]
+        return "continuous"
 
     # ── Observation building ─────────────────────────────────────────────────
     def _build_obs_vector(self, obs):

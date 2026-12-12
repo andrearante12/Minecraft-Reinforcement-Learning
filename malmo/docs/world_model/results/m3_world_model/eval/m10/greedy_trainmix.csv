@@ -1,0 +1,11 @@
+episode,outcome,reward,steps,kills,world_seed,biome,ms_per_action,label
+1,timeout,-18.195,900,0,229543111,tundra,17.63,dreamer_video
+2,timeout,-47.641,900,0,85253262,plains,15.63,dreamer_video
+3,stuck_in_pit,-38.501,127,0,229543111,tundra,15.26,dreamer_video
+4,timeout,-42.688,900,0,229543111,tundra,15.57,dreamer_video
+5,timeout,-63.989,900,0,332745816,desert,15.54,dreamer_video
+6,lava,-16.13,713,0,85253262,plains,15.25,dreamer_video
+7,timeout,118.328,900,1,85253262,plains,15.1,dreamer_video
+8,timeout,25.087,900,0,523467673,meadow,15.89,dreamer_video
+9,timeout,-31.928,900,0,523467673,meadow,17.13,dreamer_video
+10,timeout,-15.005,900,0,332745816,desert,14.98,dreamer_video

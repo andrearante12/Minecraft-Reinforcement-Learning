@@ -31,6 +31,8 @@ from training.configs.one_block_gap_cfg import OneBlockGapCFG
 from models.actor_critic import ActorCritic
 from models.latent_actor_critic import LatentActorCritic
 from models.vision_actor_critic import VisionActorCritic
+from models.tanh_gaussian_actor_critic import TanhGaussianActorCritic
+from algos.dreamer_v1 import DreamerV1
 from envs.env_client  import EnvClient
 from utils.logger     import Logger
 from training.curriculum import CurriculumScheduler
@@ -50,6 +52,7 @@ ALGO_REGISTRY = {
     "dreamer":       Dreamer,
     "dreamer_video": DreamerVideo,
     "ppo_vision":    PPOVision,      # model-free baseline on Dreamer's exact inputs
+    "dreamer_v1":    DreamerV1,      # the ORIGINAL DreamerV1 (pixels, continuous actions) as a baseline
 }
 
 # ── Environment registry ──────────────────────────────────────────────────────
@@ -138,6 +141,8 @@ def parse_args():
     parser.add_argument("--cfg", action="append", default=[], metavar="KEY=VALUE",
                         help="Override a config value for this run (repeatable), e.g. "
                              "--cfg IMAG_RETURN_NORM=True --cfg VWM_REWARD_ENSEMBLE=5")
+    parser.add_argument("--seed", type=int, default=None,
+                        help="torch / numpy seed for the agent (env worlds are seeded by the server)")
     parser.add_argument("--run-tag", type=str, default=None,
                         help="Appended to the run name (logs + checkpoints), e.g. m3bench")
     parser.add_argument("--bc-pretrain-steps", type=int, default=0,
@@ -166,6 +171,14 @@ def apply_cfg_overrides(cfg, pairs):
             val = raw
         setattr(cfg, key, val)
         print("  cfg override: {0} = {1!r}".format(key, val))
+
+
+def apply_v1_settings(cfg):
+    """The original DreamerV1 architecture (Hafner et al. 2020) for algos/dreamer_v1.py:
+    RSSM 200 deterministic + 30 stochastic, hidden 200. Everything else the
+    agent reads through V1_* attributes with the paper's values as defaults."""
+    cfg.RSSM_DETER, cfg.WM_LATENT_DIM, cfg.RSSM_HIDDEN = 200, 30, 200
+    print("  dreamer_v1: original DreamerV1 settings (RSSM 200+30, hidden 200, pixels 64x64, continuous actions)")
 
 
 def apply_fair_settings(cfg, algo_name, keep_demos=False):
@@ -339,7 +352,11 @@ def train():
         cfg.N_STEPS = rounded
 
     # dreamer_video <-> video env pairing
-    is_video = args.algo in ("dreamer_video", "ppo_vision")
+    if args.seed is not None:
+        import random
+        random.seed(args.seed); np.random.seed(args.seed); torch.manual_seed(args.seed)
+        print("  seed:", args.seed)
+    is_video = args.algo in ("dreamer_video", "ppo_vision", "dreamer_v1")
     env_names = (scheduler.all_env_names() if args.curriculum else [args.env])
     env_video_flags = [getattr(ENV_REGISTRY[name][1], "VIDEO_ENABLED", False) for name in env_names]
     if is_video and not all(env_video_flags):
@@ -361,6 +378,9 @@ def train():
               for i in range(n_envs)]
     if args.algo == "ppo_vision":
         model = VisionActorCritic(cfg)
+    elif args.algo == "dreamer_v1":
+        apply_v1_settings(cfg)
+        model = TanhGaussianActorCritic(cfg)
     elif is_video:
         model = LatentActorCritic(cfg)
     else:

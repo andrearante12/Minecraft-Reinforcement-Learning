@@ -101,7 +101,8 @@ class EnvClient:
             return vec
 
     def step(self, action):
-        self._send({"cmd": "step", "action": int(action)})
+        act = int(action) if np.ndim(action) == 0 else [float(v) for v in np.asarray(action).ravel()]
+        self._send({"cmd": "step", "action": act})
         resp = self._recv()
         if "error" in resp:
             # Treat mission failure mid-episode as a terminal step

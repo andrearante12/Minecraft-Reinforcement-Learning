@@ -182,6 +182,7 @@ class HuntingVisionCFG(HuntingCFG):
     # discounted predicted reward + critic value at the end, and play the
     # candidate with the best mean (or worst-case) score.
     PLAN_AT_ACT     = False
+    PLAN_DURING_TRAINING = False    # veto planner while collecting (actor sampled; override only on predicted episode end)
     PLAN_CANDIDATES = 4
     PLAN_SAMPLES    = 8
     PLAN_HORIZON    = 8
@@ -193,6 +194,7 @@ class HuntingVisionCFG(HuntingCFG):
     # directory whose episodes end in a pit / lava. HAZARD_WM_FRACTION of each
     # world-model batch, never behaviour-cloned.
     HAZARD_DEMO_PATH   = None
+    HAZARD_DEMO_OUTCOMES = ("stuck_in_pit", "lava", "fell")   # None = all episodes (exploration set)
     # How the planner may override the actor: "argmax" = best imagined score if it
     # beats the actor's choice by PLAN_MARGIN; "veto" = only when the actor's
     # choice ends the episode with P >= PLAN_VETO_P (safety filter).
@@ -211,6 +213,48 @@ class HuntingVisionCFG(HuntingCFG):
     # the action leads to, discount reward the heads disagree on, and keep the
     # actor from exploiting what is left.
     VWM_REWARD_ON_NEXT    = True
+    # World-model ablation knobs (2026-11-08, evaluation/wm_scorecard.py); all
+    # off by default = the round-3 model. See models/video_world_model.py.
+    VWM_OVERSHOOT_K       = 0        # latent overshooting: open-loop priors 2..K steps ahead
+    VWM_OVERSHOOT_SCALE   = 1.0      # weight of the overshoot KL / aux terms
+    VWM_OVERSHOOT_PRIV    = True     # aux head also reads the overshoot states
+    VWM_TOKEN_WEIGHT      = "mean"   # "var": weight token elements by temporal variance
+    VWM_KILL_WEIGHT       = 1.0      # reward-loss weight of |r| >= 20 steps
+    VWM_REWARD_TWOHOT     = False    # two-hot symlog categorical reward heads
+    VWM_REWARD_BINS       = 61
+    WM_KL_BALANCE         = None     # 0.8: DreamerV2 KL balancing (prior gets most of the gradient)
+    VWM_HAZARD_AUX        = False    # aux head also regresses [dx, dz, is_lava] to the nearest hazard
+    VWM_W_HAZARD          = 1.0
+
+    # ── Original DreamerV1 baseline (algos/dreamer_v1.py; --algo dreamer_v1) ──
+    # Paper values (Hafner et al. 2020). The architecture (RSSM 200+30, hidden
+    # 200) is applied by train.apply_v1_settings; these are the rest.
+    V1_ACTION_DIM   = 6          # [move, strafe, turn, pitch, attack, jump] in [-1, 1]
+    V1_IMAGE_SIZE   = 64
+    V1_CNN_DEPTH    = 32
+    V1_HIDDEN       = 400
+    V1_ACTOR_LAYERS = 4
+    V1_VALUE_LAYERS = 3
+    V1_INIT_STD     = 5.0
+    V1_MODEL_LR     = 6e-4
+    V1_ACTOR_LR     = 8e-5
+    V1_VALUE_LR     = 8e-5
+    V1_ADAM_EPS     = 1e-7
+    V1_GRAD_CLIP    = 100.0
+    V1_SEQ_LEN      = 50
+    V1_BATCH        = 50
+    V1_MIN_SEQ      = 8
+    V1_BUFFER_CAPACITY = 200000
+    V1_PREFILL      = 5000       # random steps before learning
+    V1_TRAIN_EVERY  = 1000       # collected steps between training phases
+    V1_TRAIN_STEPS  = 100        # gradient steps per training phase
+    V1_HORIZON      = 15
+    V1_GAMMA        = 0.99
+    V1_LAMBDA       = 0.95
+    V1_FREE_NATS    = 3.0
+    V1_KL_SCALE     = 1.0
+    V1_EXPL_NOISE   = 0.3
+    V1_ACTION_REPEAT = 1         # the 0.15 s env step already plays the role of the paper's repeat 2
     VWM_REWARD_ENSEMBLE   = 5
     IMAG_REWARD_PESSIMISM = 1.0
     IMAG_RETURN_NORM      = True

@@ -40,7 +40,7 @@ HAZARDS = {"fell", "stuck_in_pit", "drowned", "lava", "burned", "suffocated", "h
 
 def parse_args():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--algo", choices=["ppo_vision", "dreamer_video"], required=True)
+    p.add_argument("--algo", choices=["ppo_vision", "dreamer_video", "dreamer_v1"], required=True)
     p.add_argument("--checkpoint", required=True)
     p.add_argument("--episodes", type=int, default=20)
     p.add_argument("--port", type=int, default=9999)
@@ -53,6 +53,9 @@ def parse_args():
     p.add_argument("--plan-score", choices=["mean", "worst"], default=None)
     p.add_argument("--stochastic", action="store_true", help="sample actions instead of greedy")
     p.add_argument("--csv", default=None, help="write per-episode rows here")
+    p.add_argument("--video-dir", default=None,
+                   help="write every episode's camera frames to an mp4 in this directory")
+    p.add_argument("--video-tag", default="", help="filename prefix for --video-dir clips")
     p.add_argument("--cfg", action="append", default=[], metavar="KEY=VALUE",
                    help="config overrides the checkpoint was trained with (e.g. VWM_REWARD_ENSEMBLE=5)")
     return p.parse_args()
@@ -80,6 +83,12 @@ def main():
                     frame_shape=(cfg.VIDEO_HEIGHT, cfg.VIDEO_WIDTH, cfg.VIDEO_CHANNELS))
     if a.algo == "ppo_vision":
         agent = PPOVision(VisionActorCritic(cfg), cfg)
+    elif a.algo == "dreamer_v1":
+        from training.train import apply_v1_settings
+        from models.tanh_gaussian_actor_critic import TanhGaussianActorCritic
+        from algos.dreamer_v1 import DreamerV1
+        apply_v1_settings(cfg)
+        agent = DreamerV1(TanhGaussianActorCritic(cfg), cfg)
     else:
         agent = DreamerVideo(LatentActorCritic(cfg), cfg)
     agent.load(a.checkpoint)
@@ -91,12 +100,19 @@ def main():
     print("Checkpoint:", a.checkpoint, "| episodes:", a.episodes, "| port:", a.port)
     print("=" * 60)
 
+    recorder = None
+    if a.video_dir:
+        from training.train import EpisodeRecorder
+        recorder = EpisodeRecorder(a.video_dir, max_clips=a.episodes, min_reward=float("-inf"), fps=7)
+
     rows = []
     for ep in range(1, a.episodes + 1):
         if hasattr(agent, "reset_eval_state"):
             agent.reset_eval_state()
         obs, done = env.reset(), False
         total, steps, act_time, info = 0.0, 0, 0.0, {}
+        if recorder:
+            recorder.add(env.last_frame)
         while not done:
             t0 = time.time()
             with torch.no_grad():
@@ -105,11 +121,16 @@ def main():
             obs, reward, done, info = env.step(action)
             total += reward
             steps += 1
+            if recorder:
+                recorder.add(env.last_frame)
         seed = str(info.get("world_seed", ""))
         row = {"episode": ep, "outcome": info.get("outcome", "?"), "reward": round(total, 3),
                "steps": steps, "kills": info.get("kills", 0), "world_seed": seed,
                "biome": names.get(seed, seed), "ms_per_action": round(1000 * act_time / max(steps, 1), 2)}
         rows.append(row)
+        if recorder:
+            recorder.finish("{0}{1}_{2}".format(a.video_tag, ep, row["biome"]), row["outcome"],
+                            total, steps)
         print("  Ep {episode:>3} | {biome:<7} | steps:{steps:>4} | reward:{reward:>8.2f} | "
               "kills:{kills} | {outcome:<12} | {ms_per_action:.1f} ms/action".format(**row))
 
