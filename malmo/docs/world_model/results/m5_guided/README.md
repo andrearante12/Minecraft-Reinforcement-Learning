@@ -438,6 +438,55 @@ itself was being performed by `AUTO_ATTACK` for every arm in the table.
 5. Run E1 asks the obvious follow-up: train with auto-attack off, so the
    reward requires the skill the agents never learned. §6.4.
 
+### 6.4 Run E1: training with auto-attack off
+
+Same guiding reward as D1, same biome demonstrations (whose teacher presses
+`attack` explicitly on 21 % of its steps, so cloning does teach the action),
+`HUNT_LEVEL 2` so nothing fires the attack for the agent. 20k steps.
+
+| | result |
+|---|---|
+| warm-up, 25 episodes | **1 kill**, 6 pit deaths |
+| greedy evaluation, 30 episodes over 3 worlds | **0 kills** |
+| scripted teacher, 8 episodes | **6 kills** |
+
+The stochastic training policy landed one unaided kill — the only one any
+learned policy in this project has ever scored — and the greedy policy
+landed none in 30 episodes.
+
+**And the probe says it should have.** E1 behaves like the teacher on every
+conditional measure:
+
+| | A1 | D1 | **E1** | teacher |
+|---|---|---|---|---|
+| turn toward prey | 0.935 | 0.907 | 0.909 | 0.962 |
+| approach when ahead | 0.772 | 0.718 | 0.743 | 0.758 |
+| attack when in range | 0.714 | 0.736 | 0.734 | 0.779 |
+| **attack on target** (crosshair on the animal) | 0.239 | — | **0.248** | 0.258 |
+| action agreement | 0.570 | 0.567 | **0.650** | — |
+
+It approaches when it should, attacks when in range, and when it attacks the
+crosshair is on the animal as often as the teacher's is. Every decision is
+right and it still cannot finish a hunt.
+
+### 6.5 What that means — and a limitation of our own instrument
+
+The probe drives the recurrent state with the **teacher's** trajectory and
+asks what the agent would do there. It therefore measures the quality of
+*conditional decisions on the teacher's state distribution*, not closed-loop
+competence. An agent can be teacher-like at every step of a teacher
+trajectory and still never produce such a trajectory itself: small errors
+compound, the cow flees after the first hit, the agent ends up in states the
+teacher never visits, and the episode times out.
+
+That is the honest final position of this round. The guiding reward fixed
+what the probe measures — the decision to approach, aim and strike — and
+that fix is large, replicated and transferable. It did not deliver the
+closed-loop skill of killing a fleeing animal in 20k steps, and the probe,
+by construction, could not have told us whether it would. The next
+instrument this project needs is one that scores the agent on **its own**
+rollouts rather than the teacher's.
+
 ## 7. Reproduction
 
 ```bash
