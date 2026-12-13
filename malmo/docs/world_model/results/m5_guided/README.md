@@ -231,6 +231,31 @@ setting the rest of the paper already uses; putting it in the input would
 make the agent a scripted follower and void the comparison with PPO and
 DreamerV1, which see pixels and proprioception only.
 
+## 5.3 Infrastructure notes (they cost more than the science)
+
+Three runs died to Malmo client problems in one night. What was learned, so
+the next person does not repeat it:
+
+1. **`launchClient.sh -port N` is a request, not a guarantee.** With a
+   socket still in TIME_WAIT the mod silently binds the next free port, and
+   that cascades across clients started together. Always read back the ports
+   actually bound (`utils/malmo_up.sh` does).
+2. **A bound socket does not mean the client will accept a mission.** The
+   port opens well before the mod reaches `DORMANT`; an env server started
+   in that window gets refused, and the client then refuses every mission
+   after it. The launcher now waits for the `DORMANT` line in the log.
+3. **Some port ranges simply do not work.** Clients on 10040/10050/10060
+   reported `DORMANT` and still refused every mission; the identical
+   launcher at 10010/10020/10030 worked immediately. Unexplained, but
+   reproducible across two attempts.
+4. **Smoke-test before committing hours.** A 400-step run with
+   `--pretrain-wm-steps 10 --bc-pretrain-steps 10` takes three minutes and
+   proves missions actually start. Both lost runs would have been caught by
+   it.
+5. `run_chain.sh` now rebuilds the clients and retries a failed phase once,
+   and `evaluate_hunting.py` writes its CSV per episode rather than at exit,
+   so a late failure costs minutes instead of a whole arm.
+
 ## 6. Results
 
 *(pending)*
