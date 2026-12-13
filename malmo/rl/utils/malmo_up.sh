@@ -43,6 +43,19 @@ for i in $(seq 0 $((COUNT - 1))); do
         echo "slot $i FAILED (requested $want, see $log)" >&2
         continue
     fi
+
+    # The socket binds well before the mod will accept a mission. Starting an
+    # env server in that window makes the client refuse every mission that
+    # follows and it never recovers, so wait for the mod to report DORMANT.
+    ready=""
+    for _ in $(seq 1 90); do
+        if grep -aq "CLIENT enter state: DORMANT" "$log" 2>/dev/null; then ready=1; break; fi
+        sleep 4
+    done
+    if [ -z "$ready" ]; then
+        echo "slot $i bound $got but never reached DORMANT (see $log)" >&2
+        continue
+    fi
     pid="$(ss -ltnp 2>/dev/null | grep -oE "\*:$got[^0-9].*pid=[0-9]+" | grep -oE 'pid=[0-9]+' | head -1 | cut -d= -f2)"
     echo "$i $got ${pid:-?}"
 done
