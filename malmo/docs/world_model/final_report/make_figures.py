@@ -258,11 +258,51 @@ def fig_probe():
     plt.close(fig)
 
 
+
+
+# ── Locomotion against pit deaths: the benchmark rewards standing still ─────
+# From locomotion_vs_pits.py (per-step action logs + episode outcomes).
+LOCO = [
+    # label,                 move%, pits per 100 ep, kills, is_guided
+    ("Ours r3 s0",            0.091,  8.3, 14, False),
+    ("Ours r3 s2",            0.160, 20.3,  8, False),
+    ("PPO s0",                0.334, 16.7, 12, False),
+    ("PPO s2",                0.212, 23.1,  6, False),
+    ("Ours r4 m10",           0.541, 27.4,  6, False),
+    ("Ours r4 m11",           0.262, 21.0,  3, False),
+    ("A1 guided",             0.310, 23.8,  1, True),
+    ("D1 guided",             0.304, 30.0,  0, True),
+]
+
+
+def fig_loco():
+    fig, ax = plt.subplots(figsize=(3.4, 2.5), constrained_layout=True)
+    for label, mv, pits, kills, guided in LOCO:
+        color = C_OURS if guided else C_PPO
+        ax.scatter(mv * 100, pits, s=18 + 9 * kills, color=color,
+                   alpha=0.85, edgecolor="white", linewidth=0.6, zorder=3)
+        ax.annotate(label, (mv * 100, pits), textcoords="offset points",
+                    xytext=(5, 4), fontsize=5.6, color="#333")
+    xs = np.array([p[1] for p in LOCO]) * 100
+    ys = np.array([p[2] for p in LOCO])
+    m, b = np.polyfit(xs, ys, 1)
+    gx = np.linspace(xs.min() - 2, xs.max() + 4, 20)
+    ax.plot(gx, m * gx + b, "--", color="#888", lw=0.9, zorder=1)
+    ax.set_xlabel("Actions that move the agent (%)")
+    ax.set_ylabel("Pit deaths per 100 episodes")
+    ax.set_xlim(2, 62)
+    ax.text(0.98, 0.04, "marker size $\\propto$ kills", transform=ax.transAxes,
+            ha="right", fontsize=6, color="#555")
+    fig.savefig(os.path.join(OUT, "loco_vs_pits.pdf"))
+    plt.close(fig)
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     fig_warmup()
     fig_bench_reward()
     fig_bench_kills()
     fig_probe()
+    fig_loco()
     summary()
     print("figures written to", OUT)

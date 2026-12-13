@@ -1,0 +1,16 @@
+Connected to env server at 127.0.0.1:9991
+============================================================
+Scripted vision demo generator (privileged teacher)
+  env hunting_vision  prey cow  level L1 (must match the env server's MALMO_HUNT_LEVEL / MALMO_HUNT_PREY)
+  output /tmp/claude-1000/teacher_auto  (0 episodes already there)
+============================================================
+Episode 1/8: stuck_in_pit  reward 274.5  -> ep_0001.npz
+Episode 2/8: killed  reward 452.7  -> ep_0002.npz
+Episode 3/8: timeout  reward 204.1  -> ep_0003.npz
+Episode 4/8: killed  reward 435.1  -> ep_0004.npz
+Episode 5/8: stuck_in_pit  reward 344.6  -> ep_0005.npz
+Episode 6/8: timeout  reward 433.0  -> ep_0006.npz
+Episode 7/8: stuck_in_pit  reward 146.9  -> ep_0007.npz
+Episode 8/8: killed  reward 438.1  -> ep_0008.npz
+
+Kills this run: 3/8. Demo set now has 8 episodes in /tmp/claude-1000/teacher_auto

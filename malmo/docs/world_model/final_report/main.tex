@@ -887,7 +887,18 @@ anywhere it almost never falls into a pit. Across arms, pit deaths rise
 with locomotion share (9\,\% moving gives 8 pit deaths per 100 episodes;
 54\,\% gives 27) while kills do not. Scored with the reward's own numbers,
 $100k - 30h$, the spinner earns $+1250$, PPO $+840$, and the arm that moves
-most $-60$.
+most $-60$ (Fig.~\ref{fig:loco}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{loco_vs_pits.pdf}
+\caption{Every benchmark arm: how much the policy moves against how often
+it dies in a pit, with marker area proportional to kills. Red marks the
+guided arms of Section~\ref{sec:policy}, blue everything before them. Pit
+deaths track locomotion; kills do not. The largest marker --- our best
+result, 14 kills --- sits at the bottom left, moving 9\,\% of the time.}
+\label{fig:loco}
+\end{figure}
 
 So on four biomes with three wandering cows, a 900-step limit and
 auto-attack enabled, sitting still is close to optimal. That one fact
