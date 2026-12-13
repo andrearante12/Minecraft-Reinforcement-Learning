@@ -211,10 +211,56 @@ def summary():
                   f"{thirds:>22} {pits:>5}")
 
 
+
+
+# ── Policy probe: what the actor does with what the latent knows ─────────────
+# Produced by evaluation/policy_probe.py on held-out biome demonstrations.
+# Hard-coded because each row is one offline probe run, not a log file.
+PROBE = [
+    # label,                  turn-toward, approach, attack-in-range
+    ("Ours r3\n(best)",             0.588, 0.032, 0.111),
+    ("Ours r3\n(seed 2)",           0.619, 0.118, 0.289),
+    ("Ours r4\n(m10)",              0.636, 0.217, 0.095),
+    ("Guided\n(ours)",              0.935, 0.772, 0.714),
+]
+TEACHER = (0.962, 0.758, 0.779)
+
+
+def fig_probe():
+    labels = [p[0] for p in PROBE]
+    series = [("Turn toward prey", 1, "#6b7f9e"),
+              ("Approach when ahead", 2, C_OURS),
+              ("Attack when in range", 3, "#2e8b74")]
+    x = np.arange(len(PROBE))
+    width = 0.26
+    fig, ax = plt.subplots(figsize=(3.4, 2.5), constrained_layout=True)
+    for i, (name, idx, color) in enumerate(series):
+        vals = [p[idx] for p in PROBE]
+        ax.bar(x + (i - 1) * width, vals, width, label=name, color=color,
+               edgecolor="none")
+        ax.axhline(TEACHER[idx - 1], color=color, lw=0.8, ls=":", alpha=0.85,
+                   zorder=1)
+    ax.set_xticks(x)
+    ax.set_xticklabels(labels)
+    ax.set_ylabel("Rate on held-out steps")
+    ax.set_ylim(0, 1.18)
+    ax.yaxis.set_major_formatter(lambda v, _: f"{v * 100:.0f}%")
+    from matplotlib.lines import Line2D
+    handles, names = ax.get_legend_handles_labels()
+    handles.append(Line2D([0], [0], color="#555", lw=0.9, ls=":"))
+    names.append("Scripted teacher")
+    ax.legend(handles, names, loc="upper left", frameon=True, framealpha=0.95,
+              edgecolor="none", handlelength=1.4, fontsize=6.2, ncol=2,
+              columnspacing=0.9)
+    fig.savefig(os.path.join(OUT, "policy_probe.pdf"))
+    plt.close(fig)
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     fig_warmup()
     fig_bench_reward()
     fig_bench_kills()
+    fig_probe()
     summary()
     print("figures written to", OUT)
