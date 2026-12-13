@@ -32,8 +32,10 @@ ARMS = [
     ("arm B", "m4_original_dreamer/training/*ablBbench*_episodes.csv", "r"),
     ("A1 guided (bench)", "*A1bench*_episodes.csv", "l"),
     ("B1 guided+risk (bench)", "*B1bench*_episodes.csv", "l"),
+    ("D1 max-guidance (bench)", "*D1bench*_episodes.csv", "l"),
     ("A1 guided (warm, biomes)", "*A1warm*_episodes.csv", "l"),
     ("B1 guided+risk (warm, biomes)", "*B1warm*_episodes.csv", "l"),
+    ("D1 max-guidance (warm, biomes)", "*D1warm*_episodes.csv", "l"),
 ]
 
 
