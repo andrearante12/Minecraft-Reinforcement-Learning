@@ -746,18 +746,23 @@ of range, and how often it attacks when the prey is in range.
 
 Fig.~\ref{fig:probe} is the result, and the middle bar of each group is the
 finding. \textbf{With a cow visible, straight ahead and out of attack
-range, every agent we had trained walked toward it in 3 to 22\,\% of steps,
-against the scripted teacher's 76\,\%.} They spent 41 to 65\,\% of their
-actions turning on the spot. This is not a perception failure and not a
-planning failure. The policy did not approach.
+range, every agent in this paper walked toward it in 3 to 22\,\% of steps,
+against the scripted teacher's 76\,\%.} Our agents spent 41 to 65\,\% of
+their actions turning on the spot. PPO is worse and quieter: it approaches
+in \textbf{0.2\,\%} of such steps and turns in only 5\,\%, which is what
+its 30-of-30 timeouts and its reward pinned at the step-penalty floor look
+like from the inside. This is not a perception failure and not a planning
+failure, and it is not particular to the world model: under this reward,
+neither architecture learned to close on prey it could see.
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{policy_probe.pdf}
 \caption{What the actor does with what the latent knows, on held-out biome
 demonstrations. Dotted lines mark the scripted teacher. Before this round,
-every agent approached a visible, out-of-range cow in 3--22\,\% of steps
-against the teacher's 76\,\%; the guided agent reaches 77\,\%.}
+every agent --- PPO included, at 0.2\,\% --- approached a visible,
+out-of-range cow in under 22\,\% of steps against the teacher's 76\,\%;
+the guided agent reaches 77\,\%.}
 \label{fig:probe}
 \end{figure}
 

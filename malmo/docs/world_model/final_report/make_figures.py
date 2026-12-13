@@ -218,6 +218,7 @@ def summary():
 # Hard-coded because each row is one offline probe run, not a log file.
 PROBE = [
     # label,                  turn-toward, approach, attack-in-range
+    ("PPO\n(seed 2)",               0.541, 0.002, 0.526),
     ("Ours r3\n(best)",             0.588, 0.032, 0.111),
     ("Ours r3\n(seed 2)",           0.619, 0.118, 0.289),
     ("Ours r4\n(m10)",              0.636, 0.217, 0.095),
@@ -232,8 +233,9 @@ def fig_probe():
               ("Approach when ahead", 2, C_OURS),
               ("Attack when in range", 3, "#2e8b74")]
     x = np.arange(len(PROBE))
-    width = 0.26
+    width = 0.25
     fig, ax = plt.subplots(figsize=(3.4, 2.5), constrained_layout=True)
+    plt.setp(ax.get_xticklabels(), fontsize=6.2)
     for i, (name, idx, color) in enumerate(series):
         vals = [p[idx] for p in PROBE]
         ax.bar(x + (i - 1) * width, vals, width, label=name, color=color,
