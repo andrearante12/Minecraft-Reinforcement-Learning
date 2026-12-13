@@ -726,6 +726,100 @@ camera's view when it matters, and an auxiliary target for the distance to
 the nearest hazard failed to make it predictable offline
 ($\approx$3.7 blocks RMSE per axis, no better than without the target).
 
+\section{The Policy, Not the Model}
+\label{sec:policy}
+
+Every result so far treats the world model as the thing to improve. The
+measurement in this section says that was the wrong target.
+
+\subsection{Grading the actor instead of the model}
+
+The scorecard of Section~\ref{sec:scorecard} grades the world model as a
+\emph{predictor}. We added a second instrument, a \emph{policy probe}, that
+grades the actor as a \emph{consumer} of it. On held-out biome
+demonstrations it drives the recurrent state with the real frames and the
+real actions, asks the actor what it would choose at each step, and
+compares that choice against the privileged truth about the prey. Three
+rates matter: how often the actor turns the way that reduces the heading
+error, how often it moves forward when the prey is visible, ahead and out
+of range, and how often it attacks when the prey is in range.
+
+Fig.~\ref{fig:probe} is the result, and the middle bar of each group is the
+finding. \textbf{With a cow visible, straight ahead and out of attack
+range, every agent we had trained walked toward it in 3 to 22\,\% of steps,
+against the scripted teacher's 76\,\%.} They spent 41 to 65\,\% of their
+actions turning on the spot. This is not a perception failure and not a
+planning failure. The policy did not approach.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{policy_probe.pdf}
+\caption{What the actor does with what the latent knows, on held-out biome
+demonstrations. Dotted lines mark the scripted teacher. Before this round,
+every agent approached a visible, out-of-range cow in 3--22\,\% of steps
+against the teacher's 76\,\%; the guided agent reaches 77\,\%.}
+\label{fig:probe}
+\end{figure}
+
+\subsection{Why the reward allowed it}
+
+The reward had five shaping terms and not one of them paid for \emph{being}
+near the prey. The approach term $\textrm{COEF}\cdot(d_{t-1}-d_t)$
+telescopes: over an episode it sums to
+$\textrm{COEF}\cdot(d_{\textrm{start}}-d_{\textrm{end}})$ regardless of the
+route, so wandering away and returning is free. The two alignment terms are
+Ng-style potentials $\gamma\Phi'-\Phi$, policy-invariant by construction and
+therefore worth zero net discounted reward. The aim bonus only fires once
+the crosshair is already on the animal. What remains is a step penalty of
+$-0.02$. A policy that turns on the spot for 900 steps forfeits almost
+nothing, and that is precisely the policy we had trained three times over.
+
+\subsection{A guiding reward, and what it bought}
+
+We added two non-telescoping terms, deliberately \emph{not}
+policy-invariant: a per-step payment for proximity,
+$\textrm{COEF}\cdot\max(0, 1-d/R)^{p}$, and one for facing,
+$\textrm{COEF}\cdot\max(0,\cos(\textrm{heading}\cdot\pi))$. We also moved
+the demonstrations and the warm-up from the flat arena to the four biomes,
+since Section~\ref{sec:transfer} had shown the flat arena cannot tell a good
+hunter from a reckless one.
+
+The behaviour changed completely. On the same held-out episodes the guided
+agent turns toward the prey in 93.5\,\% of its turns (teacher 96\,\%),
+\textbf{approaches in 77.2\,\% of steps (teacher 75.8\,\%)}, attacks in
+range in 71.4\,\% (teacher 77.9\,\%), and spends 23\,\% of its actions
+turning instead of 56\,\%. Training stayed healthy: the model remained
+slightly pessimistic (optimism gap $-0.04$), entropy held at 1.22 against
+2.48 for uniform, and real reward per step ran $+0.058$ where every earlier
+run sat near $-0.05$.
+
+\subsection{And what it cost: a loitering optimum}
+
+It did not convert into kills, for two measurable reasons, and the second is
+the more interesting.
+
+A policy that walks meets the hazards: 5 pit deaths in 21 benchmark
+episodes, against round 3's 5 in 60 --- the same failure as
+Section~\ref{sec:transfer}, for the same reason.
+
+More tellingly, the agent found a way to collect the guiding reward without
+doing the task. On timeout episodes with \emph{zero} kills it reached
+$+0.128$ reward per step against a ceiling of $+0.16$. A linear proximity
+ramp is nearly flat near the prey --- $0.096$ at five blocks against
+$0.110$ at two --- so the agent parks a few blocks out, aimed, and farms it
+without ever closing to the range where auto-attack fires. The probe catches
+this forming: between the warm-up checkpoint and the benchmark checkpoint
+13{,}000 steps later, approach-when-ahead \emph{falls} from 0.772 to 0.572
+while attack-in-range rises to 0.747. The policy still faces the prey and
+still attacks once in range; it simply stops closing the last few blocks.
+
+The fix follows from the diagnosis: steepen the ramp ($p=2$), pay a bonus
+only inside attack range, and charge imagined reward for the model's own
+predicted chance of the episode ending --- over an eight-step dream nearly
+every ending is a hazard, and the continuation head already predicts those
+at AUC 0.76--0.84. That makes closing worth $0.217$ per step against
+$0.097$ for loitering.
+
 \section{Discussion}
 
 \textbf{Does the world model win?} On a flat arena with one cow and no
