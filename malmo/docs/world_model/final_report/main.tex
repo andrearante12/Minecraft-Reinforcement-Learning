@@ -72,7 +72,12 @@ toward a visible, out-of-range animal in under 22\,\% of steps --- PPO in
 term in the reward either telescoped or was policy-invariant and standing
 still therefore cost almost nothing. Replacing them with non-telescoping
 guiding terms raises approach to 77\,\% and matches the teacher on every
-conditional behaviour we measure.
+conditional behaviour we measure. Two further measurements bound what any
+of this is worth: the benchmark can be won by standing still --- our
+highest-scoring arm spends 65\,\% of its actions turning on the spot while
+auto-attack kills animals that wander into range --- and with auto-attack
+disabled no policy in the study kills at all in 30 episodes, where the
+scripted teacher kills in 6 of 8.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -896,6 +901,37 @@ same count. A benchmark that cannot be won by standing still would need
 auto-attack disabled, so a kill requires an aimed attack, and a score
 expressed per hazard-free episode.
 
+\textbf{Auto-attack was doing the hardest part.} The test that follows
+from the previous paragraph is to disable it. \texttt{AUTO\_ATTACK} fires
+an attack automatically whenever the agent is aligned and in range; with it
+off, a kill requires the policy to aim and strike by itself. Ten greedy
+episodes per arm on the training mix, with the scripted teacher as a
+control:
+
+\begin{center}\small
+\begin{tabular}{lccc}
+\toprule
+& episodes & kills & pit deaths \\
+\midrule
+Ours r3 best (the 14-kill arm) & 10 & \textbf{0} & 0 \\
+A1 guided & 10 & \textbf{0} & 2 \\
+D1 max-guidance & 10 & \textbf{0} & 4 \\
+Scripted teacher & 8 & \textbf{6} & 1 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{No policy trained in this project can kill without auto-attack,
+and the teacher can} --- six of eight episodes, using the same actions.
+Every kill in this paper, ours and PPO's alike, is therefore an
+auto-attack kill: the terminal skill of the task was being performed by
+the environment, and the spinning policy had discovered it did not even
+need to approach for that to happen. This bounds rather than undoes the
+behavioural result: approaching and aiming is most of the task and the
+guided agents now do it at the teacher's rate, but landing the final blow
+unaided is a skill none of them acquired, hidden for the whole project
+behind a convenience flag.
+
 \textbf{The cost of guidance.} The same change that fixed the behaviour
 opened a loitering optimum worth 80\,\% of the available shaping reward
 with no kills at all, and the probe caught the policy drifting into it
@@ -922,7 +958,9 @@ best arm exploits this, so the benchmark margin over PPO should be read as a
 margin on a flawed measure, not as evidence of better hunting. The policy
 probe, which scores behaviour directly on held-out trajectories, is the
 measure we would trust for that, and by it no agent in this paper hunted at
-all until the guiding reward.
+all until the guiding reward. Relatedly, every kill reported here is an
+auto-attack kill; with that flag off no trained policy scores, so the kill
+counts measure proximity and alignment rather than the complete skill.
 
 Two seeds per arm, and one for arm~B. Run-to-run variance is large on this
 task --- the same recipe gave 14 and 8 benchmark kills --- so the benchmark
