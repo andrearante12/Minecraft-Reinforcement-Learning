@@ -189,6 +189,20 @@ same way. If its approach rate lands near A1's, the behaviour came from
 cloning a biome teacher; if it lands near round 3's, the guiding reward is
 what moved it. Warm-up only — the probe is the measurement.
 
+### 5.1 What happened to B1
+
+B1 never finished. A Minecraft client wedged 8,566 steps into its 20k
+warm-up — a client that loses a mission keeps its socket but refuses every
+later mission, so the trainer dies on reset — and the chain then failed into
+the benchmark from an interrupted checkpoint. Partial logs are in `B1/`:
+13 episodes, 1 kill, 2 pit deaths, 8,320 steps per kill against A1's 9,504
+over the same phase. Too little to read.
+
+Rather than restart B, the remaining time went to D1 below, whose reward
+design strictly dominates B1's. `run_chain.sh` now rebuilds the clients and
+retries a failed phase once, which is the fix for the failure that cost
+three runs in one night.
+
 ## 5.2 Run D1: maximum guidance
 
 Requested directly: push the ground-truth shaping as far as it goes without

@@ -1,0 +1,14 @@
+episode,reward,steps,outcome,env,blocks_placed,timestamp,world_seed,kills
+1,16.9477,900,timeout,hunting_vision,0,00:59:05,229543111,0
+2,50.8821,900,timeout,hunting_vision,0,00:59:12,332745816,0
+3,-17.3693,900,timeout,hunting_vision,0,00:59:23,229543111,0
+4,16.0312,364,mission_ended,hunting_vision,0,01:03:54,523467673,0
+5,-39.065,479,lava,hunting_vision,0,01:10:05,85253262,0
+6,-6.9548,900,timeout,hunting_vision,0,01:10:56,229543111,0
+7,49.3722,900,timeout,hunting_vision,0,01:11:05,523467673,0
+8,-4.7787,205,stuck_in_pit,hunting_vision,0,01:13:06,523467673,0
+9,29.6212,900,timeout,hunting_vision,0,01:22:45,229543111,0
+10,172.7042,900,timeout,hunting_vision,0,01:22:56,85253262,1
+11,-36.3701,72,stuck_in_pit,hunting_vision,0,01:23:58,85253262,0
+12,29.7852,900,timeout,hunting_vision,0,01:25:01,229543111,0
+13,29.2295,246,mission_ended,hunting_vision,0,01:44:14,229543111,0
