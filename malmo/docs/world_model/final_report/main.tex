@@ -861,6 +861,24 @@ the KL so the posterior carries information, and giving the model data from
 actions the policy would not take. Four of these five are about what the
 model is asked to predict and from what data, not about how it is wired.
 
+\textbf{Was the world model ever the bottleneck?} Mostly not, and this is
+the finding we would carry to another task. Section~\ref{sec:transfer}
+showed a better predictor producing a worse agent; Section~\ref{sec:policy}
+showed why. The latent could read the prey's bearing and range, and the
+policy still would not walk toward it, because the reward made standing
+still almost free. Every architectural lever we pulled --- nine of them ---
+moved nothing beyond seed noise, while two reward terms written in a
+non-telescoping form moved the approach rate from 12\,\% to 77\,\%. On a
+long-horizon task with a shaped reward, we would now audit the shaping for
+policy-invariance before touching the model.
+
+\textbf{The cost of guidance.} The same change that fixed the behaviour
+opened a loitering optimum worth 80\,\% of the available shaping reward
+with no kills at all, and the probe caught the policy drifting into it
+during training. Guiding reward of this kind is not free: it buys a
+behaviour and sells an exploit, and the only reason we could see the
+exploit was that we were measuring behaviour rather than return.
+
 \textbf{Why the published DreamerV1 fails here.} It is worth being precise,
 because ``the baseline scored zero'' is a weak claim on its own. Three
 specific properties of the original method are a bad fit for this task: a
