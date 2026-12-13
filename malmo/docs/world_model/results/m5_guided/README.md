@@ -347,6 +347,48 @@ Two fixes for a future benchmark, neither run here: turn `AUTO_ATTACK` off so
 a kill requires an aimed attack (`HUNT_LEVEL 2` already does this), and score
 by kills per hazard-free episode, so sitting still cannot win.
 
+### 5.6 The decisive test: turn auto-attack off
+
+If the benchmark can be won by standing still because `AUTO_ATTACK` fires
+for the agent, the obvious test is to turn it off. `HUNT_LEVEL 2` is the
+same four-biome task with auto-attack disabled, so a kill requires the
+agent to aim and press attack itself. Ten greedy episodes on the training
+mix per arm, plus the scripted teacher as a control:
+
+| arm | episodes | kills | pit deaths | timeouts |
+|---|---|---|---|---|
+| ours r3 best (the 14-kill spinner) | 10 | **0** | 0 | 10 |
+| A1 guided | 10 | **0** | 2 | 8 |
+| D1 max-guidance | 10 | **0** | 4 | 6 |
+| **scripted teacher** | 8 | **6** | 1 | 1 |
+
+**No policy trained in this project can kill a cow without auto-attack, and
+the teacher can.** Six of the teacher's eight episodes end in a kill using
+exactly the observations and actions available to the agents; thirty
+agent episodes produce none.
+
+Every kill number in this project — the 14 that is our best benchmark
+result, PPO's 12, all of them — is an auto-attack kill. The terminal skill
+of the task, aiming at an animal and striking it, was being performed by
+the environment. What the agents learned was how to be near a cow while a
+scripted trigger did the rest, and the spinner learned it was not even
+necessary to approach.
+
+The reward column is not comparable across these rows: the guided arms
+carry proximity and facing terms the spinner's reward does not have, so
+A1's +34.5 mean reward against the spinner's −13.2 reflects different
+reward functions, not better play. Kills and hazard deaths are the
+comparable columns, and the arms separate on behaviour exactly as the
+probe says they should: the spinner never moves and never dies, the guided
+arms move, hunt, and fall into pits.
+
+This does not undo the behavioural result of §4.1 and §5.4 — the guiding
+reward genuinely turns a spinning policy into one that approaches and aims
+like the teacher. It bounds it. Approaching and aiming is most of the task
+and the agents now do it; landing the final blow unaided is the part none
+of them has learned, and it was hidden for the whole project behind a
+convenience flag.
+
 ## 6. Results
 
 *(pending)*
