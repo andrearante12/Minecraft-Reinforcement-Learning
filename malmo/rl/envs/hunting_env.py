@@ -868,7 +868,17 @@ class HuntingEnv:
             if prox_coef:
                 prox_range = getattr(self.cfg, "PROXIMITY_RANGE", None)
                 prox_range = float(prox_range or self.cfg.DIST_SCALE)
-                reward += prox_coef * max(0.0, 1.0 - self._tgt_dist / prox_range)
+                near = max(0.0, 1.0 - self._tgt_dist / prox_range)
+                # POWER > 1 steepens the gradient near the prey: a linear ramp
+                # is nearly flat over the last few blocks (0.096 at 5 blocks vs
+                # 0.110 at 2), so it guides the approach but not the close.
+                power = float(getattr(self.cfg, "PROXIMITY_POWER", 1.0) or 1.0)
+                reward += prox_coef * (near ** power)
+            # Standing inside attack range is what actually pays: AUTO_ATTACK
+            # fires there, so this converts "near the cow" into hits.
+            inrange_coef = getattr(self.cfg, "REWARD_INRANGE_COEF", 0.0)
+            if inrange_coef and self._in_range:
+                reward += inrange_coef
             face_coef = getattr(self.cfg, "REWARD_FACING_COEF", 0.0)
             if face_coef:
                 reward += face_coef * max(0.0, math.cos(self._heading_error * math.pi))

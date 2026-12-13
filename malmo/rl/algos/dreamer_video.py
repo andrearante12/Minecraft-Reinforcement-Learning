@@ -567,6 +567,19 @@ class DreamerVideo(BaseAgent):
         rewards   = torch.stack(rewards)                # (H, B) — detached
         conts     = torch.stack(conts)                  # (H, B) — detached
 
+        # Risk-aversion (IMAG_RISK_COEF): charge the imagined reward for the
+        # model's own predicted chance of the episode ending. Over an 8-step
+        # dream almost every ending is a hazard -- a kill does not end the
+        # episode until the third cow, and the horizon is far short of the
+        # 900-step timeout -- so this is a hazard cost. The continuation head
+        # predicts hazard endings at AUC 0.76-0.84 on held-out data, which is
+        # information the actor otherwise sees only as a discount factor. It
+        # pays for the pit deaths a policy incurs once guiding reward makes it
+        # actually move.
+        risk = float(getattr(self.cfg, "IMAG_RISK_COEF", 0.0))
+        if risk:
+            rewards = rewards - risk * (1.0 - conts)
+
         values_det = slow_values if tau > 0 else values.detach()
         returns = torch.zeros_like(values_det)
         g = last_value

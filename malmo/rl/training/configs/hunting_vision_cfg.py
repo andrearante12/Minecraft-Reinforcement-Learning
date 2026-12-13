@@ -124,6 +124,8 @@ class HuntingVisionCFG(HuntingCFG):
     PIT_STEP_PENALTY = 0.3           # extra per-step cost while in a pit
     REWARD_PIT       = -30.0         # terminal: stuck in a pit
     PITCH_ALIGN_COEF = 0.3           # potential shaping on pitch error (like AIM_ALIGN_COEF)
+    IMAG_RISK_COEF   = 0.0           # charge imagined reward for predicted episode end
+                                     # (algos/dreamer_video.py); hazard cost in imagination
     PITCH_LIMIT      = 50.0          # |pitch| beyond this (deg) is penalised per step
     PITCH_PENALTY    = 0.05
     USE_DAMAGE_SIGNAL = True         # Malmo damage event marks a hit (one-hit rabbit kills)

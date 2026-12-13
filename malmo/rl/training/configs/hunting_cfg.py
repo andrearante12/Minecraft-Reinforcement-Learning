@@ -102,6 +102,8 @@ class HuntingCFG(BaseCFG):
     REWARD_PROXIMITY_COEF = 0.0   # per step: COEF · max(0, 1 − dist/PROXIMITY_RANGE)
     PROXIMITY_RANGE       = None  # blocks; None -> DIST_SCALE
     REWARD_FACING_COEF    = 0.0   # per step: COEF · max(0, cos(heading_error·π))
+    PROXIMITY_POWER       = 1.0   # >1 steepens the ramp over the last few blocks
+    REWARD_INRANGE_COEF   = 0.0   # per step inside ATTACK_RANGE (where AUTO_ATTACK fires)
 
     # Aim-alignment shaping (Phase 1 fix for the hard-exploration bottleneck).
     # Potential-based so it adds zero net discounted reward (policy-invariant).
