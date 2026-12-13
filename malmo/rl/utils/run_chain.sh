@@ -22,6 +22,8 @@ BENCH_STEPS="${5:-50000}"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 cd "$REPO"
 export MALMO_XSD_PATH="${MALMO_XSD_PATH:-$REPO/malmo/Schemas}"
+# Same virtual display the clients run on (see malmo_up.sh).
+export DISPLAY="${MALMO_DISPLAY:-:99}"
 MPY=/home/andre/miniconda3/envs/malmo/bin/python
 TPY=/home/andre/miniconda3/envs/train_env/bin/python
 DEMOS="${DEMOS:-malmo/demos/hunting_vision_cow_L1}"

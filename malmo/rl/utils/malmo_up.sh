@@ -14,11 +14,24 @@ set -u
 COUNT="${1:-3}"
 BASE="${2:-10040}"
 LOGDIR="${3:-/tmp/malmo_logs}"
+mkdir -p "$LOGDIR"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 MC="$REPO/malmo/Minecraft"
 export MALMO_XSD_PATH="${MALMO_XSD_PATH:-$REPO/malmo/Schemas}"
 
-mkdir -p "$LOGDIR"
+# Run the clients on a virtual X display by default. On a real desktop session
+# the screen eventually locks, the compositor stops servicing the GL context,
+# and Minecraft's render thread stalls: the integrated server reaches
+# WAITING_FOR_AGENTS_TO_ASSEMBLE and the client sits in WAITING_FOR_SERVER_READY
+# forever, which surfaces as "Failed to find an available client". Everything
+# works while someone is at the machine and nothing works overnight. Xvfb has no
+# lock screen. Set MALMO_DISPLAY=:0 to use the real desktop instead.
+export DISPLAY="${MALMO_DISPLAY:-:99}"
+if [ "$DISPLAY" != ":0" ] && ! xdpyinfo -display "$DISPLAY" >/dev/null 2>&1; then
+    echo "starting Xvfb on $DISPLAY" >&2
+    nohup Xvfb "$DISPLAY" -screen 0 1280x720x24 > "$LOGDIR/xvfb.log" 2>&1 &
+    sleep 5
+fi
 
 bound_ports() { ss -ltn 2>/dev/null | grep -oE '\*:1[0-9]{4}' | tr -d '*:' | sort -u; }
 
