@@ -330,4 +330,37 @@ def apply_hunt_level(cfg):
         for key, value in cfg.PREYS[prey].items():
             setattr(cfg, key, value)
         cfg.PREY = prey
+
+    apply_env_cfg(cfg)
     return level
+
+
+def apply_env_cfg(cfg):
+    """MALMO_CFG="KEY=VALUE,KEY=VALUE" overrides, applied last.
+
+    train.py takes --cfg, but the reward function runs in the *env-server*
+    process, which has no such flag: reward constants set on the training side
+    alone would silently do nothing. This is the env-server counterpart, so a
+    reward experiment can set the same constant in both processes.
+    Values are parsed as Python literals, falling back to the raw string.
+    """
+    spec = os.environ.get("MALMO_CFG", "").strip()
+    if not spec:
+        return
+    import ast
+    for item in spec.split(","):
+        item = item.strip()
+        if not item:
+            continue
+        if "=" not in item:
+            raise ValueError("MALMO_CFG entry {0!r} is not KEY=VALUE".format(item))
+        key, raw = item.split("=", 1)
+        key, raw = key.strip(), raw.strip()
+        if not hasattr(cfg, key):
+            raise ValueError("MALMO_CFG: unknown config key {0!r}".format(key))
+        try:
+            value = ast.literal_eval(raw)
+        except (ValueError, SyntaxError):
+            value = raw
+        setattr(cfg, key, value)
+        print("  cfg override (MALMO_CFG): {0} = {1!r}".format(key, value))

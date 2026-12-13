@@ -95,6 +95,14 @@ class HuntingCFG(BaseCFG):
     REWARD_FELL         = -10.0
     APPROACH_CLIP       = 2.0     # clamp per-step approach delta (blocks)
 
+    # ── Guiding reward (off by default; see hunting_env._get_reward) ─────────
+    # Non-telescoping, deliberately NOT policy-invariant. Every other shaping
+    # term nets to zero over an episode, so a policy that turns on the spot
+    # forfeits nothing. These pay per step for being close and being aimed.
+    REWARD_PROXIMITY_COEF = 0.0   # per step: COEF · max(0, 1 − dist/PROXIMITY_RANGE)
+    PROXIMITY_RANGE       = None  # blocks; None -> DIST_SCALE
+    REWARD_FACING_COEF    = 0.0   # per step: COEF · max(0, cos(heading_error·π))
+
     # Aim-alignment shaping (Phase 1 fix for the hard-exploration bottleneck).
     # Potential-based so it adds zero net discounted reward (policy-invariant).
     AIM_ALIGN_COEF    = 0.3    # weight on γΦ'−Φ; Φ=cos(heading_error·π)

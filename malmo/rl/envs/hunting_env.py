@@ -853,6 +853,25 @@ class HuntingEnv:
             # Aim bonus: crosshair on the animal
             if self._los_hit:
                 reward += self.cfg.REWARD_AIM
+            # ── Guiding terms (REWARD_PROXIMITY_COEF / REWARD_FACING_COEF) ───
+            # Every other shaping term above is potential-based or telescoping:
+            # the approach term sums to COEF·(d_start − d_end) over an episode,
+            # and the two alignment terms are Ng-style potentials that add zero
+            # net discounted reward by construction. So a policy that turns on
+            # the spot forfeits almost nothing, which is what the policy probe
+            # (evaluation/policy_probe.py) measured: it walks toward a visible,
+            # out-of-range cow in 3-22% of steps against the teacher's 76%.
+            # These two terms pay for BEING close and BEING aimed, each step, so
+            # closing the distance strictly dominates standing still. They are
+            # deliberately not policy-invariant; that is the point of them.
+            prox_coef = getattr(self.cfg, "REWARD_PROXIMITY_COEF", 0.0)
+            if prox_coef:
+                prox_range = getattr(self.cfg, "PROXIMITY_RANGE", None)
+                prox_range = float(prox_range or self.cfg.DIST_SCALE)
+                reward += prox_coef * max(0.0, 1.0 - self._tgt_dist / prox_range)
+            face_coef = getattr(self.cfg, "REWARD_FACING_COEF", 0.0)
+            if face_coef:
+                reward += face_coef * max(0.0, math.cos(self._heading_error * math.pi))
             # Potential-based aim-alignment shaping (Ng 1999, policy-invariant).
             # Φ(s) = cos(heading_error · π): 1 when perfectly aimed, -1 when opposite.
             # Shaping = AIM_ALIGN_COEF · (γ·Φ' − Φ) — adds zero net discounted reward.
