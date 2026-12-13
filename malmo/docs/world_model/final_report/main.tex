@@ -872,6 +872,30 @@ non-telescoping form moved the approach rate from 12\,\% to 77\,\%. On a
 long-horizon task with a shaped reward, we would now audit the shaping for
 policy-invariance before touching the model.
 
+\textbf{The benchmark rewards passivity, and that qualifies our headline.}
+Measuring what the policies physically do changed how we read every
+benchmark number here. Our best arm --- the 14-kill run --- spends
+\textbf{32{,}415 of its 50{,}001 actions on \texttt{turn\_left} alone} and
+7\,\% of them moving. It is not hunting. It spins on the spot while
+auto-attack kills cows that wander into range, and because it never goes
+anywhere it almost never falls into a pit. Across arms, pit deaths rise
+with locomotion share (9\,\% moving gives 8 pit deaths per 100 episodes;
+54\,\% gives 27) while kills do not. Scored with the reward's own numbers,
+$100k - 30h$, the spinner earns $+1250$, PPO $+840$, and the arm that moves
+most $-60$.
+
+So on four biomes with three wandering cows, a 900-step limit and
+auto-attack enabled, sitting still is close to optimal. That one fact
+explains both results we found most puzzling: why the better world model of
+Section~\ref{sec:transfer} produced a worse agent, and why a guiding reward
+that demonstrably fixes hunting behaviour lowers the score. Both made the
+agent move. It also means the margin in Table~\ref{tab:main} --- 22 kills to
+PPO's 18 --- is not the clean win it appears to be, since our winning arm is
+substantially a spinner while PPO moves three times as much for nearly the
+same count. A benchmark that cannot be won by standing still would need
+auto-attack disabled, so a kill requires an aimed attack, and a score
+expressed per hazard-free episode.
+
 \textbf{The cost of guidance.} The same change that fixed the behaviour
 opened a loitering optimum worth 80\,\% of the available shaping reward
 with no kills at all, and the probe caught the policy drifting into it
@@ -890,6 +914,15 @@ a conjunction a noisy continuous policy rarely produces. Arm~B shows the
 input representation is not the issue.
 
 \section{Limitations}
+
+The benchmark can be won by standing still (Section~\ref{sec:policy}):
+auto-attack plus three wandering cows in a walled arena means a spinning
+policy collects kills while avoiding the hazards that punish movement. Our
+best arm exploits this, so the benchmark margin over PPO should be read as a
+margin on a flawed measure, not as evidence of better hunting. The policy
+probe, which scores behaviour directly on held-out trajectories, is the
+measure we would trust for that, and by it no agent in this paper hunted at
+all until the guiding reward.
 
 Two seeds per arm, and one for arm~B. Run-to-run variance is large on this
 task --- the same recipe gave 14 and 8 benchmark kills --- so the benchmark
