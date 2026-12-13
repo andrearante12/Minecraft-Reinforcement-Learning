@@ -16,6 +16,7 @@ TAG="${1:?tag}"
 PORTS_CSV="${2:?comma-separated malmo ports}"
 WORK="${3:?workdir}"
 WARM_STEPS="${4:-20000}"
+CLIENT_BASE="${CLIENT_BASE:-10040}"
 BENCH_STEPS="${5:-50000}"
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
@@ -64,15 +65,44 @@ newest_ckpt() {       # newest checkpoint whose name contains $1
     ls -t "$REPO"/malmo/rl/checkpoints/*"$1"*.pt 2>/dev/null | head -1
 }
 
+# A Minecraft client that loses a mission mid-run stays wedged: it keeps its
+# socket but refuses every later mission, and the trainer dies on reset. That
+# killed three runs in one night, so a phase that exits non-zero gets the
+# clients rebuilt once and is retried from its latest checkpoint.
+restart_clients() {
+    log "restarting Minecraft clients"
+    ps -eo pid,args --no-headers | grep -E "MalmoMod|GradleStart|gradle-wrapper" \
+        | grep -v grep | awk '{print $1}' | while read -r p; do kill -9 "$p" 2>/dev/null; done
+    sleep 10
+    local map
+    map="$(bash "$REPO/malmo/rl/utils/malmo_up.sh" "$N" "$CLIENT_BASE" "$WORK")"
+    local ports
+    ports="$(echo "$map" | awk '{print $2}' | paste -sd, -)"
+    if [ -z "$ports" ]; then log "client restart FAILED"; return 1; fi
+    IFS=',' read -r -a MPORTS <<< "$ports"
+    N=${#MPORTS[@]}
+    log "clients back on $ports"
+}
+
+run_phase() {         # run_phase <logfile> <cmd...>; one retry with fresh clients
+    local logfile="$1"; shift
+    "$@" > "$logfile" 2>&1 && return 0
+    log "phase failed (see $(basename "$logfile")); rebuilding clients and retrying once"
+    restart_clients || return 1
+    start_servers 1 "" retry
+    "$@" >> "$logfile" 2>&1
+}
+
 # ── Phase 1: warm-up ─────────────────────────────────────────────────────────
 if [ ! -f "$WORK/.warm_done" ]; then
     start_servers 1 "" warm
     log "warm-up $WARM_STEPS steps, tag ${TAG}warm"
-    "$TPY" -u malmo/rl/training/train.py --env hunting_vision --algo dreamer_video \
+    run_phase "$WORK/train_${TAG}warm.log" \
+        "$TPY" -u malmo/rl/training/train.py --env hunting_vision --algo dreamer_video \
         --fair --num-envs "$N" --base-port 9990 --demo-path "$DEMOS" \
         --pretrain-wm-steps 2000 --bc-pretrain-steps 2000 \
         --max-env-steps "$WARM_STEPS" --seed 0 --run-tag "${TAG}warm" \
-        "${TRAIN_CFG[@]}" > "$WORK/train_${TAG}warm.log" 2>&1
+        "${TRAIN_CFG[@]}"
     log "warm-up exited ($?)"
     touch "$WORK/.warm_done"
 fi
@@ -85,11 +115,12 @@ log "warm checkpoint: ${WARM_CKPT:-NONE}"
 if [ ! -f "$WORK/.bench_done" ]; then
     start_servers 1 "" bench
     log "benchmark $BENCH_STEPS steps from $(basename "$WARM_CKPT")"
-    "$TPY" -u malmo/rl/training/train.py --env hunting_vision --algo dreamer_video \
+    run_phase "$WORK/train_${TAG}bench.log" \
+        "$TPY" -u malmo/rl/training/train.py --env hunting_vision --algo dreamer_video \
         --fair --num-envs "$N" --base-port 9990 --demo-path "$DEMOS" \
         --checkpoint "$WARM_CKPT" --max-env-steps "$BENCH_STEPS" \
         --seed 0 --run-tag "${TAG}bench" --cfg DEMO_BC_DECAY=False \
-        "${TRAIN_CFG[@]}" > "$WORK/train_${TAG}bench.log" 2>&1
+        "${TRAIN_CFG[@]}"
     log "benchmark exited ($?)"
     touch "$WORK/.bench_done"
 fi
