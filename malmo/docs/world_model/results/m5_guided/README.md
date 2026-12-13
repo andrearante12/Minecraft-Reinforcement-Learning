@@ -106,6 +106,21 @@ This is reward hacking of exactly the kind the guiding reward invites, and it
 is worth reporting: the term that fixed the behaviour also created a way to
 collect most of its value without doing the task.
 
+The probe catches it happening. Comparing the A1 warm-up checkpoint with the
+A1 benchmark checkpoint trained 13k steps further on:
+
+| | A1 warm-up | A1 benchmark | teacher |
+|---|---|---|---|
+| turn toward prey | 0.935 | 0.928 | 0.962 |
+| **approach when ahead** | **0.772** | **0.572** | 0.758 |
+| attack when in range | 0.714 | 0.747 | 0.779 |
+
+Approach *falls* by 20 points while attacking-in-range rises. That is the
+loitering policy in one line: it still turns to face the prey and still
+attacks once it is in range, it simply stops closing the last few blocks,
+because the flat part of the proximity ramp already pays nearly as well as
+being in range and costs nothing.
+
 ## 5. Run B1: closing the loophole
 
 Same guiding reward plus three changes aimed at the two failures above:
