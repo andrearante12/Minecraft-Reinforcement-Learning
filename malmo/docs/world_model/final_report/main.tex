@@ -64,7 +64,15 @@ DreamerV1 learner our inputs and our demonstrations lands beside it, at
 than in the representation. We report two negative results in full: a
 lookahead planner that imagines before acting never beat the plain policy,
 and the single change that most improved the world model as a predictor
-made the agent worse on the hard worlds.
+made the agent worse on the hard worlds. Finally, a second instrument that
+grades the \emph{actor} rather than the model finds the deeper problem:
+under the original reward every agent in this study, PPO included, walked
+toward a visible, out-of-range animal in under 22\,\% of steps --- PPO in
+0.2\,\% --- against a scripted teacher's 76\,\%, because every shaping
+term in the reward either telescoped or was policy-invariant and standing
+still therefore cost almost nothing. Replacing them with non-telescoping
+guiding terms raises approach to 77\,\% and matches the teacher on every
+conditional behaviour we measure.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -121,6 +129,14 @@ that uses imagination at play time never beat the plain policy
 (Section~\ref{sec:planner}), and the change that most improved the world
 model as a predictor made the agent \emph{worse} on the hard worlds
 (Section~\ref{sec:transfer}).
+\item \textbf{A policy probe, and what it found.} An instrument that
+grades the actor as a consumer of the model rather than the model as a
+predictor. It shows that the binding constraint was never the world model:
+under the original reward no agent in this study, ours or PPO, reliably
+walked toward prey it could see, because every shaping term telescoped or
+was policy-invariant. A guiding reward fixes the behaviour, and then opens
+a loitering optimum that the same probe catches forming
+(Section~\ref{sec:policy}).
 \end{enumerate}
 
 \section{Related Work}
