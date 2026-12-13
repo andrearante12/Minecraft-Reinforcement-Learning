@@ -943,6 +943,34 @@ guided agents now do it at the teacher's rate, but landing the final blow
 unaided is a skill none of them acquired, hidden for the whole project
 behind a convenience flag.
 
+\textbf{Training with auto-attack off, and the limit of our own
+instrument.} The follow-up is to make the reward require the missing skill:
+same guiding reward, same demonstrations (whose teacher presses
+\texttt{attack} on 21\,\% of its steps, so cloning does teach the action),
+auto-attack disabled, 20{,}000 steps. The stochastic training policy landed
+\textbf{one} unaided kill in 25 episodes --- the only one any learned policy
+in this study has scored --- and the greedy policy landed \textbf{none in
+30 evaluation episodes}, against the teacher's 6 in 8.
+
+The probe says it should have done better. This agent turns toward the prey
+in 90.9\,\% of its turns, approaches in 74.3\,\% of steps (teacher
+75.8\,\%), attacks in range in 73.4\,\% (teacher 77.9\,\%), and when it
+attacks its crosshair is on the animal 24.8\,\% of the time against the
+teacher's 25.8\,\%. Every decision we can measure is right, and it still
+cannot finish a hunt.
+
+That exposes a limitation of the instrument we introduced. The probe drives
+the recurrent state with the \emph{teacher's} trajectory and asks what the
+agent would do there, so it scores conditional decisions on the teacher's
+state distribution --- not closed-loop competence. An agent can be
+teacher-like at every step of a teacher trajectory and never produce such a
+trajectory itself: errors compound, the cow flees after the first hit, and
+the agent ends up in states the demonstrations never visit. The guiding
+reward fixed what the probe measures, and that fix is large, replicated and
+transferable; it did not deliver the closed-loop skill, and the probe could
+not have predicted that it would. The instrument this project needs next is
+one that scores the agent on \emph{its own} rollouts.
+
 \textbf{The cost of guidance.} The same change that fixed the behaviour
 opened a loitering optimum worth 80\,\% of the available shaping reward
 with no kills at all, and the probe caught the policy drifting into it
@@ -1006,13 +1034,18 @@ plainly: a world model that predicts better is not automatically a world
 model that acts better. The two should be measured separately, and the one
 that pays the bill is the second.
 
-Future work follows the failures. Hazards need to be represented in the
-latent, which likely means memory of what has been seen rather than a
-label for what is currently invisible; the benchmark worlds, not the flat
-arena, should drive the warm-up so that confidence and caution are learned
-together; and the planner needs a world model whose action ranking is
-trustworthy at eight steps, which ours is not
-(return correlation $\approx 0.3$).
+The last round changed what we would do next. Hazards still need to be
+represented in the latent, and the warm-up still belongs on the benchmark
+worlds rather than a flat arena --- both are now confirmed by
+Section~\ref{sec:policy} rather than conjectured. But the first two items
+are new. The benchmark must be made unwinnable by standing still: disable
+auto-attack so a kill requires an aimed strike, and score per hazard-free
+episode. And the evaluation of behaviour must move from the demonstrator's
+state distribution to the agent's own, because an agent that makes the
+teacher's decision at every step of the teacher's trajectory can still fail
+to produce one. Those two changes would have reframed this project from the
+start, and both came from measuring what the policy does rather than what
+it scores.
 
 \section*{Acknowledgment}
 
