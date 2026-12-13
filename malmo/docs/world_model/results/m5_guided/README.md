@@ -244,10 +244,14 @@ the next person does not repeat it:
    port opens well before the mod reaches `DORMANT`; an env server started
    in that window gets refused, and the client then refuses every mission
    after it. The launcher now waits for the `DORMANT` line in the log.
-3. **Some port ranges simply do not work.** Clients on 10040/10050/10060
-   reported `DORMANT` and still refused every mission; the identical
-   launcher at 10010/10020/10030 worked immediately. Unexplained, but
-   reproducible across two attempts.
+3. **A client serves exactly one env-server session.** This is the real
+   failure, and it took four dead runs to see. When the env server goes
+   away -- killed between phases, or exiting when the trainer disconnects --
+   the client is left believing a mission is still running and refuses every
+   later one, with no way back. It looked port-specific at first (10040-60
+   failed where 10010-30 worked) until a run on 10010 failed minutes after a
+   clean 400-step smoke test on those same ports. Give every phase its own
+   freshly launched clients.
 4. **Smoke-test before committing hours.** A 400-step run with
    `--pretrain-wm-steps 10 --bc-pretrain-steps 10` takes three minutes and
    proves missions actually start. Both lost runs would have been caught by
