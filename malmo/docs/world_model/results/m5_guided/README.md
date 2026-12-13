@@ -277,6 +277,29 @@ the next person does not repeat it:
    and `evaluate_hunting.py` writes its CSV per episode rather than at exit,
    so a late failure costs minutes instead of a whole arm.
 
+### 5.4 D1 replicates the behaviour fix
+
+Probe on the D1 warm-up checkpoint, same held-out episodes:
+
+| | ours r3 s2 | **A1** | **D1** | teacher |
+|---|---|---|---|---|
+| turn toward prey | 0.619 | 0.935 | 0.907 | 0.962 |
+| approach when ahead | 0.118 | 0.772 | 0.718 | 0.758 |
+| attack when in range | 0.289 | 0.714 | **0.736** | 0.779 |
+| share of steps turning | 0.560 | 0.234 | 0.245 | — |
+| action agreement | 0.270 | 0.570 | 0.567 | — |
+
+Two independent runs, different reward parameterisations (linear ramp vs
+cubic ramp plus an in-range bonus plus risk aversion), and the behaviour
+lands in the same place: teacher-level approach at roughly half the action
+agreement. D1 attacks in range slightly more often than A1 and approaches
+slightly less, which is what the in-range bonus is for — it pays for
+closing the last few blocks rather than for hovering near them.
+
+Warm-up, 20k steps on the biomes: 25 episodes, **2 kills**, 4 pit deaths —
+one kill per 9,190 steps against A1's one per 9,504, so no warm-up gain yet.
+The benchmark is the test that matters and is running.
+
 ## 6. Results
 
 *(pending)*
