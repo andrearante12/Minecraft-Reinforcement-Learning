@@ -573,14 +573,14 @@ to~\ref{fig:benchkills} show the runs behind it.
 cow, two seeds per arm. Benchmark: four biomes, 50{,}000 steps from the
 warm-up checkpoint, three cows and hazards, two seeds per arm. Kill
 episodes, kills and pit deaths are summed over seeds; reward is the mean of
-the final third, averaged over seeds. Evaluation kills are totals from
-greedy evaluation on the training mix, plains and the held-out forest, at
-10 episodes per cell (20 for our agent's training mix, and both seeds for
-DreamerV1).}
+the final third, averaged over seeds. Evaluation is greedy on the training
+mix, plains and the held-out forest at 10 episodes per cell, summed over
+seeds; our agent's seed-0 training mix is 20 episodes, and arm~B has one
+seed.}
 \label{tab:main}
 \centering
 \small
-\setlength{\tabcolsep}{5pt}
+\setlength{\tabcolsep}{4pt}
 \begin{tabular}{lcccccc}
 \toprule
 & \multicolumn{2}{c}{\textbf{Warm-up (flat arena)}}
@@ -588,16 +588,16 @@ DreamerV1).}
 & \textbf{Eval.} \\
 \cmidrule(lr){2-3}\cmidrule(lr){4-6}\cmidrule(lr){7-7}
 \textbf{Agent} & Kill episodes & Reward, last 30
-& Kills & Pit deaths & Reward, final third & Kills \\
+& Kills & Pit deaths & Reward, final third & Kills / eps \\
 \midrule
 Ours (world model)        & \best{78/129, 94/140 (63.8\,\%)} & \best{+105, +115}
-                          & \best{22 / 124} & \best{18} & \best{+28} & \best{3} \\
+                          & \best{22 / 124} & \best{18} & \best{+28} & \best{4 / 70} \\
 PPO (model-free)          & 67/130, 124/162 (64.0\,\%) & +86, +130
-                          & 18 / 125 & 25 & $-13$ & 0 \\
+                          & 18 / 125 & 25 & $-13$ & 0 / 60 \\
 DreamerV1 (as published)  & 0/99, 4/100 (2.0\,\%) & $-9$, +19
-                          & 0 / 200 & 99 & $-37$ & 1 \\
+                          & 0 / 200 & 99 & $-37$ & 1 / 60 \\
 Arm~B (our inputs, changes off) & 0/99 (0.0\,\%) & $-18$
-                          & 1 / 63 & 9 & $-35$ & 0 \\
+                          & 1 / 63 & 9 & $-35$ & 0 / 30 \\
 \bottomrule
 \end{tabular}
 \end{table*}
@@ -674,10 +674,25 @@ run; PPO's thin out; the published DreamerV1 never scores.}
 \subsection{Held-out evaluation}
 
 Greedy evaluation on 10 episodes per world is a coarse instrument, and we
-read it only for direction. Our agent is the only arm with kills on the
-training mix (3 in 20 episodes, mean reward $+19$, against PPO's 0 and
-$-49$). On plains, and on the held-out forest, no arm reliably kills; the
-best result anywhere on the forest is a single kill, by the
+read it only for direction. Both seeds point the same way. Our agent is the
+only arm with kills on the training mix --- 3 in 20 episodes at $+19$ mean
+reward on seed 0, and 1 in 10 at $+5.9$ on seed 2 --- against PPO's 0 at
+$-49$ and $-23.3$. Over all three worlds our agent takes 4 kills in 70
+episodes to PPO's 0 in 60.
+
+PPO's seed-2 evaluation is worth reading closely, because it shows what the
+reward trend of Fig.~\ref{fig:benchreward} looks like from inside an
+episode. It timed out in \textbf{30 of 30} episodes, died in no hazard, and
+scored between $-22$ and $-24$ in every world. A 900-step episode pays
+$-18$ in step penalty alone, so a score of $-23$ means the approach term
+netted out slightly \emph{negative}: the policy ends an episode no closer
+to a cow than it began. It is not hunting and failing; it is idling safely.
+Our agent, over the same 30 episodes, dies in 7 hazards and scores the only
+kill --- the same trade it makes on the benchmark, where it takes more
+kills and more risk than PPO does.
+
+On plains, and on the held-out forest, no arm reliably kills; the best
+result anywhere on the forest is a single kill, by the
 exploration-trained checkpoint of Section~\ref{sec:transfer}. Neither
 agent generalises to a world it has never trained in, and we do not claim
 otherwise.

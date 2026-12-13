@@ -105,7 +105,14 @@ def main():
         from training.train import EpisodeRecorder
         recorder = EpisodeRecorder(a.video_dir, max_clips=a.episodes, min_reward=float("-inf"), fps=7)
 
-    rows = []
+    # The CSV is written as episodes finish, not at the end: a Malmo client that
+    # refuses a mission part-way through a cell used to lose every completed
+    # episode with it.
+    rows, csv_file, csv_writer = [], None, None
+    if a.csv:
+        os.makedirs(os.path.dirname(os.path.abspath(a.csv)), exist_ok=True)
+        csv_file = open(a.csv, "w", newline="")
+
     for ep in range(1, a.episodes + 1):
         if hasattr(agent, "reset_eval_state"):
             agent.reset_eval_state()
@@ -128,6 +135,12 @@ def main():
                "steps": steps, "kills": info.get("kills", 0), "world_seed": seed,
                "biome": names.get(seed, seed), "ms_per_action": round(1000 * act_time / max(steps, 1), 2)}
         rows.append(row)
+        if csv_file is not None:
+            if csv_writer is None:
+                csv_writer = csv.DictWriter(csv_file, fieldnames=list(row) + ["label"])
+                csv_writer.writeheader()
+            csv_writer.writerow(dict(row, label=label))
+            csv_file.flush()
         if recorder:
             recorder.finish("{0}{1}_{2}".format(a.video_tag, ep, row["biome"]), row["outcome"],
                             total, steps)
@@ -145,13 +158,8 @@ def main():
     print("  mean steps:    {0:.1f}".format(sum(r["steps"] for r in rows) / n))
     print("  ms per action: {0:.1f}".format(sum(r["ms_per_action"] for r in rows) / n))
 
-    if a.csv:
-        os.makedirs(os.path.dirname(os.path.abspath(a.csv)), exist_ok=True)
-        with open(a.csv, "w", newline="") as f:
-            w = csv.DictWriter(f, fieldnames=list(rows[0]) + ["label"])
-            w.writeheader()
-            for r in rows:
-                w.writerow(dict(r, label=label))
+    if csv_file is not None:
+        csv_file.close()
         print("wrote", a.csv)
     env.close()
 

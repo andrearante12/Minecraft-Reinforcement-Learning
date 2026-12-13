@@ -137,9 +137,9 @@ Two seeds of the baseline (`v1a`, `v1b`) if time allows. Logs:
 | benchmark kills, four biomes, 50k steps | **0 / 96** | **0 / 104** | 1 / 63 | 14 / 60 | 8 / 64 | 6 / 73 | 12 / 60 | 6 / 65 |
 | benchmark mean reward, first → last third | −54 → −39 | −48 → −34 | −56 → −35 | −13 → +43 | −17 → +12 | −26 → −32 | +47 → −22 | −4 → −9 |
 | benchmark pit deaths | 48 | 51 | 9 | 5 | 13 | 20 | 10 | 15 |
-| eval kills, training mix (10 eps) | 0, −40.6 | 1, −20.4 | 0, −40.1 | 3 in 20, +19 | not run | 1, −13 | 0, −49 | not run |
-| eval kills, plains | 0, −42.3 | 0, −30.3 | 0, −36.1 | 0, −17 | not run | 0, −33 | 0, −29 | not run |
-| eval kills, held-out forest | 0, −53.7 | 0, −62.7 | 0, −36.7 | 0, −27 | not run | 1, −26 | 0, −22 | not run |
+| eval kills, training mix (10 eps) | 0, −40.6 | 1, −20.4 | 0, −40.1 | 3 in 20, +19 | **1, +5.9** | 1, −13 | 0, −49 | **0, −23.3** |
+| eval kills, plains | 0, −42.3 | 0, −30.3 | 0, −36.1 | 0, −17 | **0, −26.5** | 0, −33 | 0, −29 | **0, −22.4** |
+| eval kills, held-out forest | 0, −53.7 | 0, −62.7 | 0, −36.7 | 0, −27 | **0, −32.6** | 1, −26 | 0, −22 | **0, −24.0** |
 
 Our agent's columns are the existing runs on the identical protocol (round 3
 `m6warm`/`m6bench`, round 4 `m10warm`/`m10bench`, PPO from round 2); their
@@ -157,6 +157,36 @@ clients per arm, both arms run at the same time.
 - Logs: `seed2/` in this folder (`m6warm_s2`, `m6bench_s2r`, `m3warm_s2`,
   `m3bench_s2`; episode and update CSVs, copied out of the gitignored
   `malmo/rl/logs/`).
+
+**Seed-2 evaluations (2026-12-12).** The three "not run" cells per arm above
+are now filled. Greedy, 10 episodes per world, checkpoints
+`..._m6bench_s2r_ep206_final.pt` and `..._m3bench_s2_ep229_final.pt` (the
+latter needs `--cfg VWM_PRIV_AUX=False`, the flag it was trained with, or the
+state dict will not load). Per-episode CSVs in `seed2/eval/ours/` and
+`seed2/eval/ppo/`.
+
+| | ours, seed 2 | PPO, seed 2 |
+|---|---|---|
+| training mix | **1 kill**, +5.9 (2 pits) | 0, −23.3 |
+| plains | 0, −26.5 (2 lava) | 0, −22.4 |
+| held-out forest | 0, −32.6 (3 pits) | 0, −24.0 |
+| total, 30 episodes | **1 kill**, −17.7, 7 hazard deaths | 0 kills, −23.2, 0 hazard deaths |
+
+Same shape as seed 0: ours is the only arm with an evaluation kill and the
+only positive cell anywhere (+5.9 against −23.3 on the training mix). PPO
+timed out in **30 of 30** episodes with no hazard deaths and reward clustered
+at −22 to −24. Against the −18 floor that a 900-step episode pays in step
+penalty alone, that means its net approach reward was slightly *negative*: it
+is not hunting and dying, it is idling safely. Ours pays for its kill with 7
+hazard deaths, the same trade the benchmark shows.
+
+Run notes, for anyone repeating this. Malmo clients bind one port above the
+one requested when a stale socket lingers, and a client that loses a mission
+mid-cell stays wedged until it is restarted, so verify the real port map
+(`ss -ltnp`) rather than trusting `-port`. A load spike from an unrelated job
+crashed the first PPO attempt at 7/10 in all three cells; because
+`evaluate_hunting.py` wrote its CSV only at the end, all 21 finished episodes
+were lost. It now writes and flushes each row as the episode ends.
 
 The PPO round-2 pit deaths (10) and warm-up reward (+86) are counted from its
 episode log. "Pit deaths" counts only `stuck_in_pit` outcomes in every column.
