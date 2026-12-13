@@ -112,7 +112,7 @@ to find the animal, close on it, and hold its aim.
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.80\textwidth]{1_ppo_vs_dreamer.pdf}
+\includegraphics[width=\textwidth]{fig_shared.pdf}
 \caption{The shared setup. Both arms receive the same 6{,}539-number
 observation --- frozen DINOv2 image features plus 11 body sensors --- and
 emit one of 12 discrete actions and a value estimate. Only the component in
@@ -158,7 +158,7 @@ prediction replaces the posterior and the model runs open-loop.
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.80\textwidth]{3_dreamer.pdf}
+\includegraphics[width=\textwidth]{fig_agent.pdf}
 \caption{The world-model agent. Real experience fills a replay buffer, the
 world model is trained from it to predict the next features, reward and
 episode end, and the actor and critic are then trained on imagined
@@ -168,7 +168,7 @@ rollouts, which cost no game time.}
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.80\textwidth]{6_rssm_one_step.pdf}
+\includegraphics[width=\textwidth]{fig_rssm.pdf}
 \caption{One step inside the Recurrent State-Space Model. The GRU carries
 the deterministic memory; the prior predicts the stochastic latent blind,
 the posterior corrects it from the encoded frame, and a KL term ties them
@@ -211,7 +211,7 @@ results below are from the plain policy with the planner switched off.
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.80\textwidth]{3c_lookahead_planner.pdf}
+\includegraphics[width=\textwidth]{fig_planner.pdf}
 \caption{The lookahead planner, our addition to DreamerV1. Each candidate
 action from the actor is rolled out several times inside the world model
 and scored by predicted reward plus the critic's value; the action with the

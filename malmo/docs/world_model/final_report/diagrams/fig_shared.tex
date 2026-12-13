@@ -1,0 +1,45 @@
+\documentclass[tikz,border=3pt]{standalone}
+\input{pstyle}
+\begin{document}
+\begin{tikzpicture}[x=1cm, y=1cm]
+  \tikzset{bx/.append style={minimum width=23mm}}
+
+  \node[nt, minimum height=13mm] (cam) at (0, 0.75)
+       {camera frame\\\scriptsize $224\times224$};
+  \node[nt, minimum height=13mm] (pro) at (0,-0.95)
+       {body sensors\\\scriptsize 11 values};
+
+  \node[pc, minimum height=13mm] (enc) at (3.1, 0.75)
+       {frozen DINOv2\\\scriptsize $17\times384$ features};
+
+  \node[st, minimum height=30mm, minimum width=19mm] (obs) at (6.0,-0.1)
+       {observation\\\scriptsize 6{,}539\\[2pt]\scriptsize image features\\[-1pt]\scriptsize $+$ body sensors};
+
+  \node[ac, minimum height=13mm] (ppo) at (9.3, 0.95)
+       {\textbf{PPO}\\\scriptsize feed-forward, no memory};
+  \node[stf, minimum height=13mm] (wm) at (9.3,-1.15)
+       {\textbf{world model}\\\scriptsize RSSM, recurrent};
+
+  \node[hd, minimum height=11mm, minimum width=17mm] (actor) at (12.5, 0.55)
+       {actor head};
+  \node[hd, minimum height=11mm, minimum width=17mm] (critic) at (12.5,-0.75)
+       {critic head};
+
+  \node[nt, minimum height=11mm, minimum width=18mm] (act) at (15.3, 0.55)
+       {action\\\scriptsize 1 of 12};
+  \node[nt, minimum height=11mm, minimum width=18mm] (val) at (15.3,-0.75)
+       {value $V$};
+
+  \draw[arp] (cam) -- (enc);
+  \draw[arp] (enc.east) -| ($(enc.east)+(0.4,0)$) |- (obs.west);
+  \draw[ar]  (pro.east) -| ($(enc.east)+(0.4,0)$) |- (obs.west);
+  \draw[ar]  (obs.east) -| ($(obs.east)+(0.5,0)$) |- (ppo.west);
+  \draw[ar]  (obs.east) -| ($(obs.east)+(0.5,0)$) |- (wm.west);
+  \draw[ar]  (ppo.east) -| ($(ppo.east)+(0.5,0)$) |- (actor.west);
+  \draw[ar]  (wm.east)  -| ($(ppo.east)+(0.5,0)$) |- (critic.west);
+  \draw[ara] (actor) -- (act);
+  \draw[ar]  (critic) -- (val);
+
+  \node[tag, align=center] at (9.3,-0.1) {only this\\differs};
+\end{tikzpicture}
+\end{document}
