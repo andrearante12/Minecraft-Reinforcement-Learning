@@ -36,6 +36,7 @@ ARMS = [
     ("A1 guided (warm, biomes)", "*A1warm*_episodes.csv", "l"),
     ("B1 guided+risk (warm, biomes)", "*B1warm*_episodes.csv", "l"),
     ("D1 max-guidance (warm, biomes)", "*D1warm*_episodes.csv", "l"),
+    ("E1 auto-attack OFF (warm)", "*E1noauto*_episodes.csv", "l"),
 ]
 
 
