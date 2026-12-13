@@ -391,7 +391,52 @@ convenience flag.
 
 ## 6. Results
 
-*(pending)*
+### 6.1 Behaviour (the policy probe, held-out biome episodes)
+
+| | r3 best | r3 s2 | r4 m10 | PPO s2 | **A1** | **D1** | teacher |
+|---|---|---|---|---|---|---|---|
+| turn toward prey | 0.588 | 0.619 | 0.636 | 0.541 | **0.935** | **0.907** | 0.962 |
+| approach when ahead | 0.032 | 0.118 | 0.217 | 0.002 | **0.772** | **0.718** | 0.758 |
+| attack when in range | 0.111 | 0.289 | 0.095 | 0.526 | **0.714** | **0.736** | 0.779 |
+| share of steps turning | 0.649 | 0.560 | 0.409 | 0.047 | **0.234** | **0.245** | — |
+| action agreement | — | 0.270 | — | — | 0.570 | 0.567 | — |
+
+The guiding reward is the only change that has ever moved these numbers,
+and it moves them to the teacher's level in two independently parameterised
+runs.
+
+### 6.2 Task score (kills), and why it does not follow
+
+| arm | phase | episodes | steps | kills | steps/kill | pit deaths |
+|---|---|---|---|---|---|---|
+| ours r3 s0 | bench | 60 | 49,632 | 14 | 3,545 | 5 |
+| ours r3 s2 | bench | 64 | 48,319 | 8 | 6,040 | 13 |
+| PPO s0 | bench | 60 | 49,086 | 12 | 4,090 | 10 |
+| ours r4 m10 | bench | 73 | 48,083 | 6 | 8,014 | 20 |
+| A1 guided | warm | 22 | 19,008 | 2 | 9,504 | 1 |
+| A1 guided | bench (cut) | 21 | 14,748 | 1 | 14,748 | 5 |
+| D1 max-guidance | warm | 25 | 18,381 | 2 | 9,190 | 4 |
+| D1 max-guidance | bench (cut) | 26 | 15,938 | 0 | — | 8 |
+
+The guided arms score worse. §5.5 and §5.6 explain why, and neither reason
+is that they hunt badly: the benchmark rewards standing still, and the kill
+itself was being performed by `AUTO_ATTACK` for every arm in the table.
+
+### 6.3 The honest summary of this round
+
+1. **The actor, not the world model, was the binding constraint**, and the
+   reward was why. Nine architecture variants moved nothing; two
+   non-telescoping reward terms moved approach from 12 % to 77 %.
+2. **The behaviour fix is real and replicates** across two reward
+   parameterisations, transfers to a world the agent never trained in, and
+   is not imitation (57 % action agreement against the cloners' 97 %).
+3. **It does not raise the benchmark score, and it should not be expected
+   to**, because the benchmark can be won by standing still and our
+   best-scoring arm does exactly that.
+4. **Every kill in this project is an auto-attack kill.** With the flag off,
+   30 agent episodes produce none and 8 teacher episodes produce 6.
+5. Run E1 asks the obvious follow-up: train with auto-attack off, so the
+   reward requires the skill the agents never learned. §6.4.
 
 ## 7. Reproduction
 
