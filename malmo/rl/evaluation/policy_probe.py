@@ -149,7 +149,17 @@ def score(acts, priv, sign):
     ahead = vis & (~in_rng) & (np.abs(h) < 0.1) & (dist > 0.1)
     fwd = np.isin(acts, [MOVE_FWD, SPRINT_FWD, JUMP_FWD])
 
+    # Choosing "attack" is not the same as landing one: the blow only counts
+    # when the crosshair is actually on the animal (los_hit). An agent that
+    # attacks in range but rarely on target has learned the decision and not
+    # the aim, which is the difference between approaching a cow and killing
+    # one.
+    los = priv[:, P_LOS] > 0.5
+    atk = acts == ATTACK
+
     return {
+        "atk_n": int(atk.sum()), "atk_on_target": int((atk & los).sum()),
+        "los_n": int(los.sum()),
         "turn_n": int(turns.sum()), "turn_toward": int((turns & toward).sum()),
         "ahead_n": int(ahead.sum()), "ahead_fwd": int((ahead & fwd).sum()),
         "inrange_n": int(in_rng.sum()), "inrange_attack": int((in_rng & (acts == ATTACK)).sum()),
@@ -215,6 +225,9 @@ def main():
         "policy_approach": rate(totals, "ahead_fwd", "ahead_n"),
         "teacher_approach": rate(teacher_totals, "ahead_fwd", "ahead_n"),
         "policy_attack_in_range": rate(totals, "inrange_attack", "inrange_n"),
+        "policy_attack_on_target": rate(totals, "atk_on_target", "atk_n"),
+        "teacher_attack_on_target": rate(teacher_totals, "atk_on_target", "atk_n"),
+        "policy_los_share": totals.get("los_n", 0) / max(totals.get("steps", 1), 1),
         "teacher_attack_in_range": rate(teacher_totals, "inrange_attack", "inrange_n"),
         "latent_bearing_r2": r2,
         "action_agreement": agree["same"] / max(agree["n"], 1),
@@ -234,6 +247,8 @@ def main():
     print("  attack when in range policy {0:.3f}  teacher {1:.3f}   (n={2})".format(
         out["policy_attack_in_range"], out["teacher_attack_in_range"],
         out["n_inrange_steps"]))
+    print("  attack ON TARGET   policy {0:.3f}   teacher {1:.3f}".format(
+        out["policy_attack_on_target"], out["teacher_attack_on_target"]))
     print("  share of steps spent turning       {0:.3f}".format(out["policy_turn_share"]))
     print("  action agreement with demo        {0:.3f}".format(out["action_agreement"]))
 
