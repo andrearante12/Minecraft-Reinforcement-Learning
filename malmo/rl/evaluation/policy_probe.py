@@ -163,6 +163,7 @@ def main():
     agent = build_agent(a, cfg)
 
     totals, teacher_totals = {}, {}
+    agree = {"same": 0, "n": 0}
     feats_all, bearing_all = [], []
 
     def add(d, s):
@@ -187,6 +188,8 @@ def main():
 
             acts, feats = policy_actions(agent, a.algo, ep, cfg)
             add(totals, score(acts, priv, sign))
+            agree["same"] += int((acts == demo_acts).sum())
+            agree["n"] += len(acts)
 
             if feats is not None:
                 vis = priv[:, P_VISIBLE] > 0.5
@@ -214,6 +217,7 @@ def main():
         "policy_attack_in_range": rate(totals, "inrange_attack", "inrange_n"),
         "teacher_attack_in_range": rate(teacher_totals, "inrange_attack", "inrange_n"),
         "latent_bearing_r2": r2,
+        "action_agreement": agree["same"] / max(agree["n"], 1),
         "n_turn_steps": totals.get("turn_n", 0),
         "n_ahead_steps": totals.get("ahead_n", 0),
         "n_inrange_steps": totals.get("inrange_n", 0),
@@ -231,6 +235,7 @@ def main():
         out["policy_attack_in_range"], out["teacher_attack_in_range"],
         out["n_inrange_steps"]))
     print("  share of steps spent turning       {0:.3f}".format(out["policy_turn_share"]))
+    print("  action agreement with demo        {0:.3f}".format(out["action_agreement"]))
 
     if a.json:
         import json
