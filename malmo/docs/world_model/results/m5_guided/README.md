@@ -27,6 +27,36 @@ steps, where the teacher does so in 76 %. They spend 41–65 % of their actions
 turning on the spot. That is not a perception failure and not a planning
 failure. The policy simply does not approach.
 
+PPO, probed the same way, is worse and quieter: **approach 0.002**,
+turn-toward 0.541 (a coin flip), and only 4.7 % of its actions are turns.
+That is what its 30-of-30 evaluation timeouts and its reward pinned at the
+step-penalty floor look like from the inside. The failure belongs to the
+reward, not to the world model.
+
+### 1.1 It is a transfer failure, not an inability
+
+Probing the same round-3 checkpoints on the **flat-arena** demonstrations
+they were cloned from tells the other half of the story:
+
+| checkpoint | demos probed | action agreement | approach (policy / teacher) |
+|---|---|---|---|
+| ours r3, best | flat arena | **0.968** | 0.528 / 0.521 |
+| ours r3, seed 2 | flat arena | 0.968 | 0.521 / 0.521 |
+| ours r3, seed 2 | four biomes | 0.270 | 0.119 / 0.758 |
+| **A1 guided** | four biomes | 0.570 | **0.778 / 0.758** |
+
+On the distribution they were trained on, the old agents reproduce the
+teacher's actions 97 % of the time and match its approach rate exactly: they
+cloned it faithfully. On the biomes — where the benchmark actually runs —
+agreement collapses to 27 % and the approach behaviour goes with it.
+
+The last row is the one that matters for attribution. A1 matches the
+teacher's approach rate while agreeing with it on only 57 % of actions, so it
+is not reproducing the teacher move for move; the behaviour is shaped, not
+memorised. A1 nevertheless changed *two* things at once — the guiding reward
+and the demonstration distribution — so the control arm (biome demos, guiding
+reward off, §5.1) is what separates them.
+
 ## 2. Why: every shaping term nets to zero
 
 The reward had five shaping terms, and none of them pays for *being* near the
@@ -143,6 +173,15 @@ already predicts hazard endings at AUC 0.76–0.84 on held-out data. That is
 information the actor previously saw only as a discount factor.
 
 Results: see §6 (filled in when the run completes).
+
+### 5.1 Control arm C1: biome demos, guiding reward OFF
+
+A1 changed the reward *and* moved the demonstrations and warm-up from the
+flat arena to the biomes. The control is the same 20k-step biome warm-up on
+the same biome demonstrations with every guiding coefficient at 0, probed the
+same way. If its approach rate lands near A1's, the behaviour came from
+cloning a biome teacher; if it lands near round 3's, the guiding reward is
+what moved it. Warm-up only — the probe is the measurement.
 
 ## 6. Results
 
