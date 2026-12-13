@@ -195,6 +195,30 @@ from demonstrations that ``attack pays'' unconditionally and the actor
 exploits it. And the KL term is weighted down (scale $0.1$, three free
 nats) so the posterior carries about 4 nats per step instead of 1.
 
+\subsection{Lookahead planner}
+
+DreamerV1 uses imagination only during training; at play time the actor
+emits an action directly. Our addition uses it at play time as well
+(Fig.~\ref{fig:planner}). The actor proposes a few candidate actions, the
+world model imagines several futures for each, every future is scored by
+its predicted rewards plus the critic's value, and the action with the best
+average score is played. Because the animal's motion is uncertain, each
+candidate is judged across many possible reactions rather than one.
+
+It is an evaluation-time option, costing about $+12\unit{ms}$ per action.
+In our tests it matched the plain policy rather than beating it, so the
+results below are from the plain policy with the planner switched off.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.80\textwidth]{3c_lookahead_planner.pdf}
+\caption{The lookahead planner, our addition to DreamerV1. Each candidate
+action from the actor is rolled out several times inside the world model
+and scored by predicted reward plus the critic's value; the action with the
+highest average score is played.}
+\label{fig:planner}
+\end{figure*}
+
 \subsection{What the model buys}
 
 Over the same 20{,}000 real steps (Table~\ref{tab:compute}), PPO performs
