@@ -1,0 +1,151 @@
+# Round 6 (2026-12-12/13): fixing the policy, not the world model
+
+Round 4 established that making the world model a better *predictor* did not
+make the agent a better *hunter*: the m10 model read the cow's bearing,
+distance and range far better than its predecessor and scored 6 benchmark
+kills against 14. This round asks the obvious next question — if the model
+knows where the cow is, why does the agent not go to it? — and answers it.
+
+## 1. The measurement that started it (`evaluation/policy_probe.py`)
+
+The world-model scorecard grades the model as a predictor. The policy probe
+grades the actor as a *consumer* of it. On held-out biome demonstrations it
+drives the recurrent state with the real frames and the real actions, asks
+the actor what it would choose at each step, and compares that choice with
+the privileged truth about the prey.
+
+| checkpoint | latent bearing R² | turn toward prey | **approach when ahead** | attack in range | share of steps turning |
+|---|---|---|---|---|---|
+| ours r3, best (m8haz) | −0.81 | 0.588 | **0.032** | 0.111 | 0.649 |
+| ours r3, seed 2 (m6bench_s2r) | −0.11 | 0.619 | **0.118** | 0.289 | 0.560 |
+| ours r4 (m10bench) | −0.54 | 0.636 | **0.217** | 0.095 | 0.409 |
+| scripted teacher | — | 0.962 | **0.758** | 0.779 | — |
+
+Read the third column. With a cow visible, out of attack range and roughly
+straight ahead, every agent we have ever trained walks toward it in 3–22 % of
+steps, where the teacher does so in 76 %. They spend 41–65 % of their actions
+turning on the spot. That is not a perception failure and not a planning
+failure. The policy simply does not approach.
+
+## 2. Why: every shaping term nets to zero
+
+The reward had five shaping terms, and none of them pays for *being* near the
+prey:
+
+- `REWARD_APPROACH_COEF · (prev_dist − dist)` **telescopes**: over an episode
+  it sums to `COEF · (d_start − d_end)` no matter what route is taken, so
+  wandering off and coming back is free.
+- `AIM_ALIGN_COEF` and `PITCH_ALIGN_COEF` are Ng-style potentials
+  (`γΦ' − Φ`), explicitly policy-invariant: zero net discounted reward by
+  construction.
+- `REWARD_AIM` (+0.05) only fires when the crosshair is already on the animal.
+- `REWARD_STEP_PENALTY` is −0.02.
+
+So a policy that turns on the spot for 900 steps forfeits almost nothing, and
+the measured behaviour is exactly that. This is a reward-design hole, not a
+model deficiency.
+
+## 3. The guiding reward
+
+Two non-telescoping, deliberately *not* policy-invariant terms
+(`envs/hunting_env.py`, both default 0 so every earlier result stands):
+
+```
+REWARD_PROXIMITY_COEF · max(0, 1 − dist/PROXIMITY_RANGE) ** PROXIMITY_POWER
+REWARD_FACING_COEF    · max(0, cos(heading_error · π))
+REWARD_INRANGE_COEF                      (per step inside ATTACK_RANGE)
+```
+
+Because the reward is computed in the env-server process, which has no
+`--cfg`, `MALMO_CFG="KEY=VALUE,..."` applies the same overrides there
+(`configs/hunting_vision_cfg.apply_env_cfg`). Setting a reward constant on the
+training side alone is silent and does nothing.
+
+## 4. Run A1: guiding reward + biome warm-up
+
+`REWARD_PROXIMITY_COEF=0.12, REWARD_FACING_COEF=0.04, PROXIMITY_RANGE=25`,
+linear ramp, demonstrations and warm-up moved from the flat arena to the four
+biomes (`malmo/demos/hunting_vision_cow_L1`, 50 episodes, 36 kills).
+
+### 4.1 The behaviour is fixed
+
+Probe on the A1 warm-up checkpoint, same held-out episodes as §1:
+
+| | ours r3 s2 | ours r4 | **A1 warm-up** | teacher |
+|---|---|---|---|---|
+| latent bearing R² | −0.11 | −0.54 | **+0.065** | — |
+| turn toward prey | 0.619 | 0.636 | **0.935** | 0.962 |
+| approach when ahead | 0.118 | 0.217 | **0.772** | 0.758 |
+| attack when in range | 0.289 | 0.095 | **0.714** | 0.779 |
+| share of steps turning | 0.560 | 0.409 | **0.234** | — |
+
+Every conditional behaviour now matches the scripted teacher. Approach goes
+from 12 % to 77 % against the teacher's 76 %. Training diagnostics stayed
+healthy throughout: optimism gap −0.04 (the model under-promises), entropy
+1.22 against 2.48 for uniform, real reward per step +0.058 where every
+earlier run sat near −0.05.
+
+### 4.2 It did not convert, for two measurable reasons
+
+Warm-up (20k steps on the biomes): 2 kills in 22 episodes, 1 pit death.
+Benchmark (stopped at 21 of ~55 episodes, see below): 1 kill, 5 pit deaths.
+
+**Pit deaths.** A policy that actually walks meets the hazards. 5 pit deaths
+in 21 benchmark episodes against round 3's 5 in 60 — the same failure m10 hit
+for the same reason, and the cost of fixing the approach.
+
+**A loitering optimum.** The decisive finding. Per-step reward on timeout
+episodes with *zero* kills reached **+0.128/step against a maximum of
++0.16** (episode 31: +115.4 over 900 steps). The linear proximity ramp is
+nearly flat near the prey — 0.096 at 5 blocks against 0.110 at 2 — so the
+agent parks a few blocks away, aimed, and farms the guiding reward without
+ever closing to attack range, where `AUTO_ATTACK` would fire. The benchmark
+was stopped at 21 episodes once this was confirmed; its logs are in `A1/`.
+
+This is reward hacking of exactly the kind the guiding reward invites, and it
+is worth reporting: the term that fixed the behaviour also created a way to
+collect most of its value without doing the task.
+
+## 5. Run B1: closing the loophole
+
+Same guiding reward plus three changes aimed at the two failures above:
+
+| knob | value | what it addresses |
+|---|---|---|
+| `PROXIMITY_POWER` | 2.0 | steepens the ramp so the last blocks matter |
+| `REWARD_INRANGE_COEF` | 0.10 | pays only inside `ATTACK_RANGE`, where auto-attack fires |
+| `IMAG_RISK_COEF` | 0.5 | charges imagined reward for the model's own predicted episode end |
+
+The reward landscape it creates: loitering at 5 blocks aimed pays
+0.097/step; standing inside attack range aimed pays 0.217/step. Closing now
+more than doubles the rate, and the kill (+100, plus +5 per point of damage)
+still dominates a full episode of loitering.
+
+`IMAG_RISK_COEF` is the hazard half. Over an 8-step dream nearly every ending
+is a hazard — a kill does not end the episode until the third cow and the
+horizon is far short of the 900-step timeout — and the continuation head
+already predicts hazard endings at AUC 0.76–0.84 on held-out data. That is
+information the actor previously saw only as a discount factor.
+
+Results: see §6 (filled in when the run completes).
+
+## 6. Results
+
+*(pending)*
+
+## 7. Reproduction
+
+```bash
+# clients (reports the ports actually bound — -port is only a request)
+bash malmo/rl/utils/malmo_up.sh 3 10040 /tmp/mc
+
+# warm-up -> benchmark -> evaluation, unattended
+export MALMO_CFG="REWARD_PROXIMITY_COEF=0.12,REWARD_FACING_COEF=0.04,\
+PROXIMITY_RANGE=25,PROXIMITY_POWER=2.0,REWARD_INRANGE_COEF=0.10,IMAG_RISK_COEF=0.5"
+export DEMOS=malmo/demos/hunting_vision_cow_L1
+bash malmo/rl/utils/run_chain.sh B1 10040,10050,10060 /tmp/chainB 20000 50000
+
+# the probe that started all of this
+conda run -n train_env python malmo/rl/evaluation/policy_probe.py \
+    --checkpoint <ckpt.pt> --demo-dir malmo/demos/hunting_vision_cow_L1
+```
