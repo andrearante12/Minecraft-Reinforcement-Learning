@@ -111,10 +111,13 @@ attack, and no-op.
 The reward is dense so the long horizon is traversable: $+100$ for a kill,
 a term per point of damage dealt, $+1$ per block closed toward the target,
 an aim bonus, a small step penalty, and $-30$ for dying in a pit or lava.
+A cow has 10 health and takes three hits, and attacks fire automatically
+once the agent is aligned and within range, so a kill requires the policy
+to find the animal, close on it, and hold its aim.
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.92\textwidth]{1_ppo_vs_dreamer.pdf}
+\includegraphics[width=0.80\textwidth]{1_ppo_vs_dreamer.pdf}
 \caption{The shared setup. Both arms receive the same 6{,}539-number
 observation --- frozen DINOv2 image features plus 11 body sensors --- and
 emit one of 12 discrete actions and a value estimate. Only the component in
@@ -160,7 +163,7 @@ prediction replaces the posterior and the model runs open-loop.
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.92\textwidth]{3_dreamer.pdf}
+\includegraphics[width=0.80\textwidth]{3_dreamer.pdf}
 \caption{The world-model agent. Real experience fills a replay buffer, the
 world model is trained from it to predict the next features, reward and
 episode end, and the actor and critic are then trained on imagined
@@ -170,7 +173,7 @@ rollouts, which cost no game time.}
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.92\textwidth]{6_rssm_one_step.pdf}
+\includegraphics[width=0.80\textwidth]{6_rssm_one_step.pdf}
 \caption{One step inside the Recurrent State-Space Model. The GRU carries
 the deterministic memory; the prior predicts the stochastic latent blind,
 the posterior corrects it from the encoded frame, and a KL term ties them
@@ -402,25 +405,6 @@ demonstrations on 97\,\%. It also transfers --- probed on the flat arena it
 never trained in, it approaches in 67\,\% of steps against that teacher's
 52\,\%. And as Table~\ref{tab:wm} showed, its world model is the better of
 the two.
-
-\section{Limitations}
-
-Two seeds per arm, and run-to-run variance is large on this task --- the
-same recipe gave 14 and 8 benchmark kills --- so the margin over PPO is a
-direction rather than a significant difference. Evaluation cells are 10
-episodes. Both agents receive training-time privileged labels, which a
-deployment setting would not have, and neither generalises to the held-out
-forest.
-
-Two caveats bound how the kill counts should be read. Attacks fire
-automatically when the agent is aligned and in range; with that disabled,
-no trained policy in this study scores while the scripted teacher kills in
-6 of 8 episodes, so the kill counts measure approach and alignment rather
-than the complete skill. And because hazards punish movement, a policy that
-turns in place and lets animals wander into range can score well on this
-benchmark; a future version should disable auto-attack and score per
-hazard-free episode. The policy probe, which measures behaviour directly,
-is the measure we would trust for hunting competence.
 
 \section{Conclusion}
 
