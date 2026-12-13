@@ -8,7 +8,8 @@ viewing), not a spectator view.
 
 | Clip | Length | What it shows |
 |---|---|---|
-| `highlights/successful_hunts.mp4` | 96 s | **Start here.** Four successful hunts back to back: the agent finds a cow, closes the distance, aims and kills it. |
+| `highlights/successful_hunts_2x2.mp4` | 27 s | **Start here.** All four successful hunts at once in a 2x2 grid, each quadrant labelled with its steps and reward. Shorter hunts hold their final frame so the grid runs to the end of the longest. |
+| `highlights/successful_hunts.mp4` | 96 s | The same four hunts one after another, if you would rather watch them in sequence. |
 | `highlights/hunt_01_kill_181steps.mp4` | 26 s | One hunt in full, reward +147. |
 | `highlights/hunt_02_kill_142steps.mp4` | 20 s | The fastest kill recorded, 142 steps. |
 | `highlights/biome_navigation.mp4` | 129 s | The harder task: the agent moving through a natural biome with hazards, where cows are hidden by terrain. |
