@@ -46,9 +46,17 @@ kill_servers() {
     sleep 3
 }
 
-start_servers() {     # start_servers <level> [world_seeds]
+# A Malmo client serves exactly one env-server session. When the env server
+# goes away -- killed between phases, or exiting when the trainer disconnects --
+# the client is left believing a mission is still running and refuses every
+# later one, with no way back. Every attempt tonight that reused clients across
+# a phase boundary wedged, including one minutes after a clean smoke test on
+# the same ports. So each phase gets freshly launched clients; the ~7 minutes
+# that costs is far cheaper than losing the phase.
+start_servers() {     # start_servers <level> [world_seeds] <logtag>
     local level="$1" seeds="${2:-}"
     kill_servers
+    restart_clients || { log "could not rebuild clients"; return 1; }
     for i in $(seq 0 $((N - 1))); do
         local ep=$((9990 + i)) mp="${MPORTS[$i]}"
         ( cd "$REPO" && MALMO_HUNT_LEVEL="$level" MALMO_CFG="$CFG_ENV" \
@@ -87,9 +95,8 @@ restart_clients() {
 run_phase() {         # run_phase <logfile> <cmd...>; one retry with fresh clients
     local logfile="$1"; shift
     "$@" > "$logfile" 2>&1 && return 0
-    log "phase failed (see $(basename "$logfile")); rebuilding clients and retrying once"
-    restart_clients || return 1
-    start_servers 1 "" retry
+    log "phase failed (see $(basename "$logfile")); retrying once with fresh clients"
+    start_servers 1 "" retry || return 1
     "$@" >> "$logfile" 2>&1
 }
 
@@ -135,6 +142,7 @@ mkdir -p "$OUT"
 WORLDS=("" "plains" "forest")
 NAMES=(trainmix plains forest)
 kill_servers
+restart_clients || log "client rebuild before evaluation failed; trying anyway"
 for i in $(seq 0 $((N - 1))); do
     ep=$((9990 + i)); mp="${MPORTS[$i]}"; seeds="${WORLDS[$i]}"
     ( cd "$REPO" && MALMO_HUNT_LEVEL=1 MALMO_CFG="$CFG_ENV" \
