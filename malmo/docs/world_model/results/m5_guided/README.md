@@ -244,14 +244,31 @@ the next person does not repeat it:
    port opens well before the mod reaches `DORMANT`; an env server started
    in that window gets refused, and the client then refuses every mission
    after it. The launcher now waits for the `DORMANT` line in the log.
-3. **A client serves exactly one env-server session.** This is the real
-   failure, and it took four dead runs to see. When the env server goes
-   away -- killed between phases, or exiting when the trainer disconnects --
-   the client is left believing a mission is still running and refuses every
-   later one, with no way back. It looked port-specific at first (10040-60
-   failed where 10010-30 worked) until a run on 10010 failed minutes after a
-   clean 400-step smoke test on those same ports. Give every phase its own
-   freshly launched clients.
+3. **The screen lock is what breaks overnight runs.** This was the real
+   cause of every failure after midnight, and it took five dead runs and
+   four wrong theories to find. On a real desktop session the screen
+   eventually locks, the compositor stops servicing Minecraft's GL context,
+   and the render thread stalls. The integrated server reaches
+   `WAITING_FOR_AGENTS_TO_ASSEMBLE` while the client sits in
+   `WAITING_FOR_SERVER_READY` forever, and Malmo reports *"Failed to find an
+   available client"* -- the same message you get from a wedged client, a
+   missing client, or the wrong port, which is why it was mistaken for a
+   port problem, then a one-session-per-client rule, then a full disk.
+
+   The tell is `Saving and pausing game` in the client log while the server
+   waits for an agent that can never assemble. It explains the timing
+   exactly: everything worked at 22:00 with someone at the machine, and
+   nothing worked after the screen locked.
+
+   **Run the clients under Xvfb.** A virtual display has no lock screen.
+   `malmo_up.sh` now starts one on `:99` by default (`MALMO_DISPLAY=:0`
+   restores the old behaviour). Verified immediately: zero reset failures
+   where the identical setup on `:0` failed every time.
+
+   Two red herrings along the way, both real improvements but neither the
+   cause: `MISSION_BEGIN_TIMEOUT` was raised from 60 s to 240 s because a
+   biome world legitimately takes ~90 s to generate, and 3.7 GB of stale
+   checkpoints and caches were cleared because the disk was at 98 %.
 4. **Smoke-test before committing hours.** A 400-step run with
    `--pretrain-wm-steps 10 --bc-pretrain-steps 10` takes three minutes and
    proves missions actually start. Both lost runs would have been caught by
