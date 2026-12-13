@@ -50,6 +50,12 @@ teacher's actions 97 % of the time and match its approach rate exactly: they
 cloned it faithfully. On the biomes — where the benchmark actually runs —
 agreement collapses to 27 % and the approach behaviour goes with it.
 
+It also transfers the other way. The guided agent, probed on the **flat
+arena** it never trained in, approaches in 67.0 % of steps against that
+teacher's 52.1 % — more than the flat teacher itself, and far more than the
+flat-trained agents manage on biomes. Cloned behaviour did not survive a
+change of world; the shaped behaviour does.
+
 The last row is the one that matters for attribution. A1 matches the
 teacher's approach rate while agreeing with it on only 57 % of actions, so it
 is not reproducing the teacher move for move; the behaviour is shaped, not
