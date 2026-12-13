@@ -910,7 +910,17 @@ class HuntingEnv:
 
     # ── Malmo interaction (mirrors BridgingEnv / ParkourEnv) ─────────────────
     def _start_mission(self, mission_xml, max_retries=3,
-                       begin_timeout=60.0, running_timeout=30.0):
+                       begin_timeout=None, running_timeout=30.0):
+        # Generating a fresh biome world takes ~90 s on a loaded or nearly full
+        # disk, and the old 60 s budget cut it off mid-creation. The retries
+        # then found the client still busy with the world it had been asked
+        # for, reported "no available client", and the run died. Nothing about
+        # the client was wrong; the caller was simply impatient.
+        if begin_timeout is None:
+            begin_timeout = float(getattr(self.cfg, "MISSION_BEGIN_TIMEOUT", 240.0))
+        # Retrying before the client has finished the world it is already
+        # building guarantees a collision, so wait between attempts.
+        retry_pause = float(getattr(self.cfg, "MISSION_RETRY_PAUSE", 20.0))
         t0 = time.time()
         ws = self._agent_host.getWorldState()
         while ws.is_mission_running:
@@ -944,8 +954,9 @@ class HuntingEnv:
                         "Could not start mission after {0} attempts: {1}\n"
                         "Is Minecraft running on port {2}?".format(
                             max_retries, e, self._malmo_port))
-                print("  Retrying start ({0}/{1})...".format(attempt + 1, max_retries))
-                time.sleep(2)
+                print("  Retrying start ({0}/{1}) after {2:.0f}s...".format(
+                    attempt + 1, max_retries, retry_pause))
+                time.sleep(retry_pause)
                 continue
 
             print("Waiting for mission to start...", end=" ")
