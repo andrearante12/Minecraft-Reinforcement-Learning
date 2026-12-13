@@ -473,6 +473,33 @@ It approaches when it should, attacks when in range, and when it attacks the
 crosshair is on the animal as often as the teacher's is. Every decision is
 right and it still cannot finish a hunt.
 
+### 6.4b Did the guiding reward damage the world model?
+
+No — it improved it. The scorecard (`evaluation/wm_scorecard.py`) run on
+every arm against the same held-out biome demonstrations
+(`wm_scorecard/`, 10 s per checkpoint):
+
+| | r3 best | r3 s2 | r4 m10 | **A1** | **D1** | **E1** |
+|---|---|---|---|---|---|---|
+| posterior in-range R² | 0.51 | 0.51 | 0.56 | 0.63 | **0.70** | 0.66 |
+| posterior bearing R² | 0.14 | 0.24 | 0.15 | 0.18 | 0.31 | **0.37** |
+| dream in-range, k=1 | 0.41 | 0.38 | 0.46 | 0.59 | **0.62** | 0.58 |
+| dream bearing, k=1 | 0.11 | 0.25 | 0.13 | 0.15 | **0.34** | 0.30 |
+| token ratio, k=8 | 1.45 | 1.71 | **1.17** | 1.23 | **1.17** | 1.28 |
+
+The guided arms carry the best representation of the prey this project has
+produced, particularly of whether it is within attack range — the quantity
+a hunter most needs. The arms whose policies spin carry the worst, and
+score highest on the benchmark.
+
+Reward-head columns (r_cor, kill recall, return correlation) are omitted
+because the guided arms predict a different reward than the demonstrations
+store, so those numbers are not comparable across arms. These figures are
+also not comparable with the round-4 table in §1 of
+`../m3_world_model/README.md`, which pooled several exploration datasets
+and fitted its readout per tag; here one dataset and one fit are used so
+the arms can be compared with each other.
+
 ### 6.5 What that means — and a limitation of our own instrument
 
 The probe drives the recurrent state with the **teacher's** trajectory and

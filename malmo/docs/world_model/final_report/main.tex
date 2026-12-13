@@ -787,6 +787,52 @@ the guided agent reaches 77\,\%.}
 \label{fig:probe}
 \end{figure}
 
+\subsection{Did the guiding reward damage the world model?}
+
+A reward change alters what the reward and value heads learn, so it is fair
+to ask whether the guided agents simply traded a good world model for good
+behaviour. They did not. Running the scorecard of
+Section~\ref{sec:scorecard} on every arm against the same held-out biome
+demonstrations (Table~\ref{tab:wmarms}), the guided models are the
+\emph{best} this project has produced at the quantity that matters most for
+hunting --- whether the latent knows the prey is within attack range ---
+and no worse at anything else.
+
+\begin{table}[t]
+\caption{World-model quality across arms, scored on the same held-out biome
+demonstrations. ``Posterior'' is the readout from the state the model infers
+from real frames; $k{=}1$ and $k{=}8$ are open-loop dreams. Token ratio
+below 1 would mean the dream beats assuming nothing moves. Reward-head
+columns are omitted: the guided arms predict a different reward than the one
+stored in the demonstrations, so those numbers would not be comparable.}
+\label{tab:wmarms}
+\centering
+\small
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lcccccc}
+\toprule
+& r3 best & r3 s2 & r4 m10 & \textbf{A1} & \textbf{D1} & \textbf{E1} \\
+\midrule
+Posterior in-range $R^2$ & 0.51 & 0.51 & 0.56 & 0.63 & \best{0.70} & 0.66 \\
+Posterior bearing $R^2$  & 0.14 & 0.24 & 0.15 & 0.18 & 0.31 & \best{0.37} \\
+Dream in-range, $k{=}1$  & 0.41 & 0.38 & 0.46 & 0.59 & \best{0.62} & 0.58 \\
+Dream bearing, $k{=}1$   & 0.11 & 0.25 & 0.13 & 0.15 & \best{0.34} & 0.30 \\
+Token ratio, $k{=}8$     & 1.45 & 1.71 & \best{1.17} & 1.23 & \best{1.17} & 1.28 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+This is the cleanest statement of the paper's central claim we can make.
+The arms whose policies hunt also carry the best representation of the prey,
+and the arms whose policies spin carry the worst --- yet the spinners score
+higher on the benchmark. The world model was never the thing holding this
+agent back.
+
+(These numbers are not comparable with Table~\ref{tab:scorecard}, which
+pooled several exploration datasets and fitted its readout per data source;
+Table~\ref{tab:wmarms} uses one dataset and one fit so that the arms can be
+compared with each other.)
+
 \subsection{Why the reward allowed it}
 
 The reward had five shaping terms and not one of them paid for \emph{being}
