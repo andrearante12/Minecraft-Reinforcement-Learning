@@ -300,6 +300,53 @@ Warm-up, 20k steps on the biomes: 25 episodes, **2 kills**, 4 pit deaths —
 one kill per 9,190 steps against A1's one per 9,504, so no warm-up gain yet.
 The benchmark is the test that matters and is running.
 
+### 5.5 The finding that reframes the benchmark
+
+Measuring what the policies actually *do* (`final_report/locomotion_vs_pits.py`,
+per-step action logs) turned up something that qualifies every benchmark
+number in this project:
+
+| arm | move % | turn % | pits / 100 ep | kills |
+|---|---|---|---|---|
+| **ours r3 bench s0 (our best, 14 kills)** | **9.1 %** | **85.2 %** | **8.3** | **14** |
+| ours r3 bench s2 | 16.0 % | 73.5 % | 20.3 | 8 |
+| PPO bench s0 | 33.4 % | 34.8 % | 16.7 | 12 |
+| ours r4 (m10) | 54.1 % | 43.4 % | 27.4 | 6 |
+| ours r4 (m11) | 26.2 % | 68.7 % | 21.0 | 3 |
+| A1 guided bench | 31.0 % | 61.3 % | 23.8 | 1 |
+| D1 max-guidance bench | 30.4 % | 61.2 % | 30.0 | 0 (running) |
+
+The arm with the most kills in this entire project spends **32,415 of its
+50,001 actions on `turn_left` alone** and 7 % moving. It is not hunting. It
+spins on the spot while `AUTO_ATTACK` kills cows that wander into range, and
+because it never goes anywhere it almost never falls in a pit.
+
+Pit deaths rise with locomotion (9 % → 8 per 100 episodes, 54 % → 27) while
+kills do not. Score the outcomes with the reward's own numbers
+(+100 a kill, −30 a hazard):
+
+| arm | kills | hazard deaths | 100·k − 30·h |
+|---|---|---|---|
+| ours r3 s0 (spinner) | 14 | 5 | **+1250** |
+| PPO s0 | 12 | 12 | +840 |
+| ours r4 m10 (mover) | 6 | 22 | −60 |
+
+**On this benchmark, passivity is close to optimal.** Three cows wander a
+42×42 arena for 900 steps, and a stationary agent that turns and auto-attacks
+collects them at a rate hunting does not beat once hazard deaths are counted.
+That single fact explains the two results this project found most puzzling:
+why a better world model (m10) produced a worse agent, and why a guiding
+reward that demonstrably fixes hunting behaviour lowers the benchmark score.
+Both made the agent move.
+
+It also means the paper's headline benchmark margin over PPO (22 kills to 18)
+is not the clean win it looks like: our winning arm is substantially a
+spinner, and PPO moves three times as much for nearly the same kill count.
+
+Two fixes for a future benchmark, neither run here: turn `AUTO_ATTACK` off so
+a kill requires an aimed attack (`HUNT_LEVEL 2` already does this), and score
+by kills per hazard-free episode, so sitting still cannot win.
+
 ## 6. Results
 
 *(pending)*
