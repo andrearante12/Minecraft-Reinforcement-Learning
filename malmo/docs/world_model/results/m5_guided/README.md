@@ -189,6 +189,34 @@ same way. If its approach rate lands near A1's, the behaviour came from
 cloning a biome teacher; if it lands near round 3's, the guiding reward is
 what moved it. Warm-up only — the probe is the measurement.
 
+## 5.2 Run D1: maximum guidance
+
+Requested directly: push the ground-truth shaping as far as it goes without
+touching what the policy observes. Every term below reads the simulator's
+true prey state, as every shaping term in this project always has; the
+agent's input is still a camera frame and 11 proprioception values.
+
+| knob | A1 | B1 | **D1** |
+|---|---|---|---|
+| `REWARD_PROXIMITY_COEF` | 0.12 | 0.12 | 0.10 |
+| `PROXIMITY_POWER` | 1 | 2 | **3** |
+| `REWARD_INRANGE_COEF` | – | 0.10 | **0.20** |
+| `REWARD_APPROACH_COEF` | 1.0 | 1.0 | **3.0** |
+| `REWARD_HIT` (per HP) | 5 | 5 | **20** |
+| `IMAG_RISK_COEF` | – | 0.5 | 0.5 |
+
+Resulting landscape: loitering at 5 blocks aimed pays +0.071/step, standing
+inside attack range aimed pays +0.298/step — 4.2x — and a single cow is
+worth 200 in damage plus 100 for the kill, so clearing an episode pays ~900
+against ~64 for loitering through all 900 steps. The cubic ramp makes
+distant hovering worth 0.022/step at ten blocks.
+
+The line not crossed: the prey's coordinates never enter the observation.
+Shaping the reward with privileged state is the asymmetric actor-critic
+setting the rest of the paper already uses; putting it in the input would
+make the agent a scripted follower and void the comparison with PPO and
+DreamerV1, which see pixels and proprioception only.
+
 ## 6. Results
 
 *(pending)*
