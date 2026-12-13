@@ -927,13 +927,15 @@ control:
 Ours r3 best (the 14-kill arm) & 10 & \textbf{0} & 0 \\
 A1 guided & 10 & \textbf{0} & 2 \\
 D1 max-guidance & 10 & \textbf{0} & 4 \\
+E1, \emph{trained} without auto-attack & 30 & \textbf{0} & 7 \\
 Scripted teacher & 8 & \textbf{6} & 1 \\
 \bottomrule
 \end{tabular}
 \end{center}
 
 \textbf{No policy trained in this project can kill without auto-attack,
-and the teacher can} --- six of eight episodes, using the same actions.
+and the teacher can} --- six of eight episodes against zero in sixty, using
+the same actions.
 Every kill in this paper, ours and PPO's alike, is therefore an
 auto-attack kill: the terminal skill of the task was being performed by
 the environment, and the spinning policy had discovered it did not even
