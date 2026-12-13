@@ -355,12 +355,16 @@ same four-biome task with auto-attack disabled, so a kill requires the
 agent to aim and press attack itself. Ten greedy episodes on the training
 mix per arm, plus the scripted teacher as a control:
 
-| arm | episodes | kills | pit deaths | timeouts |
-|---|---|---|---|---|
-| ours r3 best (the 14-kill spinner) | 10 | **0** | 0 | 10 |
-| A1 guided | 10 | **0** | 2 | 8 |
-| D1 max-guidance | 10 | **0** | 4 | 6 |
-| **scripted teacher** | 8 | **6** | 1 | 1 |
+| arm | episodes | kills | pit deaths |
+|---|---|---|---|
+| ours r3 best (the 14-kill spinner) | 10 | **0** | 0 |
+| A1 guided | 10 | **0** | 2 |
+| D1 max-guidance | 10 | **0** | 4 |
+| E1, *trained* with auto-attack off | 30 (3 worlds) | **0** | 7 |
+| **scripted teacher** | 8 | **6** | 1 |
+
+(The E1 row is filled in by §6.4; it is listed here so the comparison is in
+one place. Sixty agent episodes, zero kills; eight teacher episodes, six.)
 
 **No policy trained in this project can kill a cow without auto-attack, and
 the teacher can.** Six of the teacher's eight episodes end in a kill using
