@@ -45,6 +45,31 @@ s = re.sub(r"\\includegraphics\[[^]]*\]\{([A-Za-z0-9_]+)\.pdf\}",
            lambda m: "\\includegraphics[width=\\textwidth]{%s/figures/%s.png}"
                      % (work, m.group(1)), s)
 
+# The environment panels are a tabular of photos. Word cannot lay that out,
+# so replace that one figure with a plain sequence of captioned images.
+here = os.path.abspath("figures")
+
+
+def flatten_env_figure(m):
+    body = m.group(0)
+    panels = re.findall(r"\{(env_[A-Za-z0-9_]+)\.jpg\}", body)
+    labels = re.findall(r"\\small (\([a-f]\)[^&\\]*)", body)
+    cap = re.search(r"\\caption\{(.*?)\}\n\\label", body, re.S)
+    out = []
+    for i, name in enumerate(panels):
+        out.append("\n\n\\includegraphics[width=0.46\\textwidth]{%s/%s.jpg}\n\n"
+                   % (here, name))
+        if i < len(labels):
+            out.append("\\textbf{%s}\n\n" % labels[i].strip())
+    if cap:
+        out.append("\n\n" + cap.group(1) + "\n\n")
+    return "".join(out)
+
+
+s = re.sub(r"\\begin\{figure\*?\}(?:(?!\\end\{figure).)*env_arena\.jpg"
+           r"(?:(?!\\end\{figure).)*\\end\{figure\*?\}",
+           flatten_env_figure, s, flags=re.S)
+
 # \cite -> [n], and give the bibliography visible numbers
 keys = re.findall(r"\\bibitem\{([^}]+)\}", s)
 num = {k: i + 1 for i, k in enumerate(keys)}

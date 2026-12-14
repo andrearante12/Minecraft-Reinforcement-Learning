@@ -71,8 +71,8 @@ an animal it usually cannot see. It must track that animal as it moves. It
 must then close the distance, aim, and strike. The reward arrives only at
 the end of that chain. The terrain also holds hazards that end the episode
 at once, such as open pits and pools of lava. A chase that goes straight at
-the prey can therefore walk the agent into a hole. The agent must see those
-hazards coming and go around them while it hunts.
+the prey can walk the agent into a hole, so it must route around them as it
+hunts.
 
 A \emph{world model} offers a way out~\cite{ha2018}. The agent learns how
 the world responds to its actions. It then trains its policy inside that
@@ -105,6 +105,28 @@ holds three cows. The terrain hides them, and hazards end the episode.
 Episodes run to 900 steps. The budget is 50{,}000 steps, continued from the
 warm-up checkpoint. A forest world is held out for evaluation only.
 
+\begin{figure*}[t]
+\centering
+\setlength{\tabcolsep}{2pt}
+\renewcommand{\arraystretch}{0.9}
+\begin{tabular}{ccc}
+\includegraphics[width=0.30\textwidth]{env_arena.jpg} &
+\includegraphics[width=0.30\textwidth]{env_meadow.jpg} &
+\includegraphics[width=0.30\textwidth]{env_plains.jpg} \\
+\small (a) Flat arena & \small (b) Meadow & \small (c) Plains \\[3pt]
+\includegraphics[width=0.30\textwidth]{env_tundra.jpg} &
+\includegraphics[width=0.30\textwidth]{env_desert.jpg} &
+\includegraphics[width=0.30\textwidth]{env_lava.jpg} \\
+\small (d) Tundra & \small (e) Desert, with a sinkhole & \small (f) A lava pool \\
+\end{tabular}
+\caption{The two stages, as the agent sees them. (a) is the warm-up arena:
+flat, walled, one cow, no hazards. (b) to (e) are the four benchmark
+biomes, where terrain and foliage hide the cows. (e) and (f) show the two
+hazards. A fall into a sinkhole or a step into lava ends the episode at
+once.}
+\label{fig:envs}
+\end{figure*}
+
 \subsection{Observations, actions and reward}
 
 Each step gives a $224\times224$ camera frame and 11 proprioception values.
@@ -116,10 +138,18 @@ never updated. The action set has 12 discrete choices: forward, back,
 sprint forward, jump forward, strafe left, strafe right, turn left, turn
 right, look up, look down, attack, and no-op.
 
-The reward is dense, so the long horizon stays traversable. A kill pays
-$+100$. Damage dealt pays a term per point of health removed. Closing on
-the target pays $+1$ per block. Aiming at it pays a small bonus. Each step
-costs a small penalty. Dying in a pit or in lava costs $-30$. A cow has 10
+The reward is dense, so the long horizon stays traversable. Its terms are:
+
+\begin{itemize}
+\item \textbf{Kill:} $+100$.
+\item \textbf{Damage dealt:} a term for each point of health removed.
+\item \textbf{Closing on the target:} $+1$ per block.
+\item \textbf{Aiming at the target:} a small bonus.
+\item \textbf{Each step taken:} a small penalty.
+\item \textbf{Death in a pit or in lava:} $-30$.
+\end{itemize}
+
+A cow has 10
 health and takes three hits. Attacks fire automatically once the agent is
 aligned and within range. A kill therefore requires the policy to find the
 animal, close on it, and hold its aim.
@@ -127,9 +157,9 @@ animal, close on it, and hold its aim.
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth]{fig_shared.pdf}
-\caption{The shared setup. Both arms receive the same 6{,}539-number
+\caption{The shared setup. All three agents receive the same 6{,}539-number
 observation. It holds frozen DINOv2 image features plus 11 body sensors.
-Both emit one of 12 discrete actions and a value estimate. Only the
+All three emit one of 12 discrete actions and a value estimate. Only the
 component in the middle differs.}
 \label{fig:shared}
 \end{figure*}
@@ -145,7 +175,12 @@ style~\cite{asymmetric}. The step budgets, the three Minecraft clients in
 lockstep, and the evaluation protocol are also shared. At test time every
 arm sees pixels and proprioception only.
 
-\section{The Two Agents}
+\section{The Three Agents}
+
+Three agents run on this task. PPO is the model-free control. DreamerV1,
+which we implemented from the original paper, is the model-based control.
+Our agent is that same DreamerV1 code with four changes and a planner
+added, so any difference between the two comes from our additions alone.
 
 \subsection{PPO baseline}
 
@@ -158,9 +193,14 @@ clipped objective then update the policy, and the batch is discarded.
 Because each batch is used once, PPO needs a large amount of real
 interaction. Real interaction is exactly what is expensive here.
 
-\subsection{Our world-model agent}
+\subsection{DreamerV1 baseline}
 
-Our agent keeps real transitions in a replay buffer
+We implemented DreamerV1~\cite{dreamerv1} from the original paper. It is
+both our second baseline and the foundation of our own agent. This
+subsection describes it as published. The next subsection describes what we
+added.
+
+DreamerV1 keeps real transitions in a replay buffer
 (Fig.~\ref{fig:dreamer}). It fits a Recurrent State-Space
 Model~\cite{planet} to them. It then trains an actor and a critic almost
 entirely on rollouts imagined inside that model.
@@ -195,10 +235,10 @@ together.}
 \label{fig:rssm}
 \end{figure*}
 
-We implemented DreamerV1~\cite{dreamerv1} ourselves, following the original
-paper. That implementation is both our starting point and our baseline. Our
-agent is the same code with four changes added. Each change is motivated by
-this task.
+\subsection{Our agent: four changes to DreamerV1}
+
+Our agent is the code above with four changes added. Each change is
+motivated by this task. The baseline runs with all four turned off.
 
 First, we use \textbf{frozen pretrained features} instead of a learned
 encoder, following DINO-WM~\cite{dinowm}. This is cheaper and needs less
