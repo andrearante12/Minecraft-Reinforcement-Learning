@@ -33,8 +33,6 @@ s = open("main.tex").read()
 
 s = s.replace("\\documentclass[conference]{IEEEtran}", "\\documentclass{article}")
 s = s.replace("\\IEEEoverridecommandlockouts", "")
-s = s.replace("\\title{Learning to Hunt in Minecraft with a\\\\Latent World Model}",
-              "\\title{Learning to Hunt in Minecraft with a Latent World Model}")
 s = re.sub(r"\\author\{.*?\n\}", """\\\\author{
 Andre Arante \\\\\\\\ \\\\textit{Dept. of Electrical and Computer Engineering, The George Washington University} \\\\\\\\ andre.arante@gwmail.gwu.edu
 \\\\\\\\[4pt]
