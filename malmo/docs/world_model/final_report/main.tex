@@ -34,21 +34,28 @@ kennedy.obi@gwmail.gwu.edu}
 \maketitle
 
 \begin{abstract}
-We build a recurrent latent world model for a long-horizon Minecraft task.
-The agent must find an animal, track it, and kill it. It must also avoid
-pits and lava. We compare our agent against Proximal Policy Optimization
-(PPO) and against DreamerV1 as published. Every arm gets the same inputs,
-actions, reward, demonstrations, step budget and evaluation. Only the model
-in the middle differs. Over two seeds our agent ties PPO on a flat arena,
-at 63.8\,\% against 64.0\,\% kill episodes. On four natural biomes it
-leads. It scores 22 kills to 18. It dies in 18 pits against 25. Its reward
-trend ends at $+28$, where PPO's ends at $-13$. The published DreamerV1
-scores 0 kills in 200 benchmark episodes. We then add a \emph{policy
-probe}. The probe grades the actor instead of the model. It shows that the
-shaped reward gave the agent almost no reason to approach its prey. We fix
-this with two non-telescoping reward terms. The approach rate then rises
-from 12\,\% to 77\,\%, which matches a scripted teacher. The world model's
-own view of the prey improves at the same time.
+Hunting an animal in Minecraft is a long-horizon control problem, and the
+Malmo platform makes every control step a blocking hold of roughly
+$0.15\unit{s}$. An agent that needs millions of steps therefore needs weeks
+of wall-clock time. A world model offers a way around that cost, since it
+lets the agent train its policy on imagined rollouts that consume GPU time
+rather than game time. We build a recurrent latent world model on frozen
+DINOv2 features. The task requires the agent to find a moving animal, track
+it, close the distance and kill it, while avoiding pits and lava. We
+compare our agent against Proximal Policy Optimization (PPO) and against
+DreamerV1 as published. The inputs, actions, reward, demonstrations, step
+budget and evaluation are held fixed, so the only difference is the model
+in the middle. Over two seeds our agent ties PPO on a flat arena, at
+63.8\,\% against 64.0\,\% kill episodes. On four natural biomes it leads,
+with 22 kills to 18, 18 pit deaths to 25, and a final-third reward of $+28$
+against $-13$. The published DreamerV1 scores no kills in 200 benchmark
+episodes. We then introduce a \emph{policy probe} that grades the actor
+rather than the world model. It reveals that the shaped reward left the
+agent almost no incentive to approach its prey, because every shaping term
+either telescoped or was policy-invariant. Replacing those terms with two
+non-telescoping ones raises the approach rate from 12\,\% to 77\,\%, which
+matches a scripted teacher, and improves the world model's own
+representation of the prey.
 \end{abstract}
 
 \section{Introduction}
