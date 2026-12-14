@@ -43,16 +43,19 @@ rather than game time. We build a recurrent latent world model on frozen
 DINOv2 features. The task requires the agent to find a moving animal, track
 it, close the distance and kill it, while avoiding pits and lava. We
 compare our agent against Proximal Policy Optimization (PPO) and against
-DreamerV1 as published. The inputs, actions, reward, demonstrations, step
-budget and evaluation are held fixed, so the only difference is the model
-in the middle. Over two seeds our agent ties PPO on a flat arena, at
+DreamerV1 itself. We first implemented DreamerV1 from the original paper,
+then built our agent on that same code by adding four changes. The
+comparison is therefore the same codebase with and without our additions,
+and the inputs, actions, reward, demonstrations, step budget and evaluation
+are held fixed. Over two seeds our agent ties PPO on a flat arena, at
 63.8\,\% against 64.0\,\% kill episodes. On four natural biomes it leads,
 with 22 kills to 18, 18 pit deaths to 25, and a final-third reward of $+28$
-against $-13$. The published DreamerV1 scores no kills in 200 benchmark
-episodes. We then introduce a \emph{policy probe} that grades the actor
-rather than the world model. It reveals that the shaped reward left the
-agent almost no incentive to approach its prey, because every shaping term
-either telescoped or was policy-invariant. Replacing those terms with two
+against $-13$. DreamerV1 without our additions scores no kills in 200
+benchmark episodes. We then add a \emph{policy probe}, which replays
+recorded demonstrations and asks the actor what it would do at each step.
+It grades the policy instead of the world model, and it shows that the
+shaped reward left the agent almost no incentive to approach its prey. Every
+shaping term either telescoped or was policy-invariant. Replacing those terms with two
 non-telescoping ones raises the approach rate from 12\,\% to 77\,\%, which
 matches a scripted teacher, and improves the world model's own
 representation of the prey.
@@ -66,7 +69,10 @@ blocking hold of about $0.15\unit{s}$. An agent that needs millions of
 steps therefore needs weeks. Hunting is harder still. The agent must find
 an animal it usually cannot see. It must track that animal as it moves. It
 must then close the distance, aim, and strike. The reward arrives only at
-the end of that chain, and the terrain can kill the agent along the way.
+the end of that chain. The terrain also holds hazards that end the episode
+at once, such as open pits and pools of lava. A chase that goes straight at
+the prey can therefore walk the agent into a hole. The agent must see those
+hazards coming and go around them while it hunts.
 
 A \emph{world model} offers a way out~\cite{ha2018}. The agent learns how
 the world responds to its actions. It then trains its policy inside that
@@ -189,8 +195,10 @@ together.}
 \label{fig:rssm}
 \end{figure*}
 
-We make four changes to DreamerV1~\cite{dreamerv1}. Each one is motivated
-by this task.
+We implemented DreamerV1~\cite{dreamerv1} ourselves, following the original
+paper. That implementation is both our starting point and our baseline. Our
+agent is the same code with four changes added. Each change is motivated by
+this task.
 
 First, we use \textbf{frozen pretrained features} instead of a learned
 encoder, following DINO-WM~\cite{dinowm}. This is cheaper and needs less
@@ -287,8 +295,9 @@ the world model was meant to buy. The model keeps being refined from
 replayed data, while the policy it is compared against sees each batch
 once.
 
-The published DreamerV1 was given the same task and budget. It scores no
-kills in 200 benchmark episodes. About half of those episodes end in a pit.
+We then turned our four changes off and ran the same code as plain
+DreamerV1, on the same task and budget. It scores no kills in 200 benchmark
+episodes. About half of those episodes end in a pit.
 Its own diagnostics explain the failure. Its tanh-Gaussian actor has no
 entropy term, so it collapses to nearly deterministic within a few hundred
 updates. After that it explores only through fixed noise. Its reward model
@@ -318,7 +327,7 @@ Ours (world model)        & \best{78/129, 94/140 (63.8\,\%)} & \best{+105, +115}
                           & \best{22 / 124} & \best{18} & \best{+28} \\
 PPO (model-free)          & 67/130, 124/162 (64.0\,\%) & +86, +130
                           & 18 / 125 & 25 & $-13$ \\
-DreamerV1 (as published)  & 0/99, 4/100 (2.0\,\%) & $-9$, +19
+DreamerV1 (no additions)  & 0/99, 4/100 (2.0\,\%) & $-9$, +19
                           & 0 / 200 & 99 & $-37$ \\
 \bottomrule
 \end{tabular}
@@ -347,7 +356,7 @@ start.}
 \includegraphics[width=\columnwidth]{bench_kills.pdf}
 \caption{Cumulative kills against environment steps on the four-biome
 benchmark, with one line per seed. Our agent keeps scoring late in the run.
-The published DreamerV1 never scores.}
+Plain DreamerV1 never scores.}
 \label{fig:benchkills}
 \end{figure}
 
@@ -393,15 +402,25 @@ Token error ratio, $k{=}8$ & 1.71 & \best{1.17} \\
 
 \subsection{A policy probe}
 
-The scorecard above grades the world model as a predictor. We added a
-second instrument. It grades the \emph{actor} as a consumer of that model.
-On held-out demonstrations the probe drives the recurrent state with the
-real frames and actions. It then asks the actor what it would choose at
-each step. It compares that choice against the privileged truth about the
-prey. Three rates matter. How often does the actor turn the way that
-reduces the heading error? How often does it move forward when the prey is
-visible, ahead and out of range? How often does it attack when the prey is
-in range?
+The scorecard above grades the world model as a predictor. A kill, however,
+needs two things to go right. The model must describe the situation, and
+the \emph{actor} must then pick a sensible action. The scorecard only
+checks the first. So we added a second instrument for the second.
+
+The probe works like an exam with an answer key. We replay a held-out
+demonstration through the world model, so its memory is driven by real
+frames and real actions rather than by its own guesses. At every step we
+pause and ask the actor which action it would pick. We already know where
+the cow is, because Malmo tells us during recording, so we also know the
+sensible answer. Grading is then a matter of counting agreement. Three
+questions matter most. When the cow is off to one side, does the actor turn
+toward it? When the cow is ahead, in view and too far away, does the actor
+walk forward? When the cow is within reach, does the actor attack?
+
+The probe costs seconds, because it runs on recordings instead of live
+Minecraft. It also asks a narrow question. It measures single decisions
+taken from states the demonstrator visited, not whole hunts the agent
+drives itself.
 
 Fig.~\ref{fig:probe} gives the result. The middle bar of each group is the
 finding. With a cow visible, straight ahead and out of attack range, our
@@ -456,8 +475,8 @@ its world model is the better of the two.
 Our agent was given the same inputs, reward, demonstrations and step budget
 as the baselines. It ties PPO on a flat arena. It leads PPO on four natural
 biomes, with 22 kills to 18, fewer pit deaths, and a reward trend that
-improves where PPO's degrades. The published DreamerV1 scores nothing at
-all. Measured as a predictor, our model recovers the prey's range and
+improves where PPO's degrades. Plain DreamerV1, the same code with our four changes
+turned off, scores nothing at all. Measured as a predictor, our model recovers the prey's range and
 bearing from its own imagination well above chance.
 
 The more useful lesson came from measuring the actor rather than the score.
