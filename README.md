@@ -66,7 +66,8 @@ The camera frame passes through a frozen DINOv2 encoder. Those features plus
 11 body sensors form a 6,539-number observation. A Recurrent State-Space Model
 turns that into a latent state and predicts the next state and reward. The
 actor and critic read the latent state, and a lookahead planner picks the
-action that is actually played.
+action that is actually played. Both agents start from the same warm start:
+500 updates of behavioural cloning on 60 recorded demonstrations.
 
 <p align="center">
   <img src="malmo/docs/world_model/figures/lookahead_planner.png"
