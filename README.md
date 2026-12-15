@@ -4,6 +4,60 @@ A framework for training reinforcement learning agents in Minecraft using Micros
 
 Built-in tasks include parkour (jumping across gaps), block-bridging, and a hunting world-model line, but the framework is designed to support any Minecraft-based RL task.
 
+---
+
+## Demo: world models for hunting
+
+<p align="center">
+  <img src="malmo/docs/world_model/demo_videos/highlights/successful_hunts_2x2.gif"
+       width="480" alt="Four successful hunts, shown together">
+</p>
+
+Four successful hunts from one greedy evaluation run, played at the same time.
+Each quadrant is the agent's own camera, which is also what the world model
+receives. The labels give the step count and the episode reward.
+
+The agent fits a recurrent latent world model to frozen DINOv2 features, then
+trains its actor and critic on rollouts imagined inside that model. Imagined
+steps cost GPU time instead of game time. That matters here, because Malmo
+holds every control step for about 0.15 s, so real experience is the scarce
+resource.
+
+Three agents ran on the same inputs, reward, demonstrations and step budget.
+DreamerV1 is our own implementation of the original paper. Our agent is that
+same code with four changes and a lookahead planner added, so the gap between
+the two columns is the additions alone.
+
+| Over two seeds | Ours | PPO | DreamerV1 |
+|---|---|---|---|
+| Flat arena, kill episodes | **63.8 %** | 64.0 % | 2.0 % |
+| Four biomes, kills | **22 / 124** | 18 / 125 | 0 / 200 |
+| Four biomes, pit deaths | **18** | 25 | 99 |
+| Reward, final third | **+28** | -13 | -37 |
+
+PPO starts strong and degrades. Our agent starts worse and improves, because
+the world model keeps being refined from replayed data while PPO sees each
+batch once.
+
+**[Read the report (PDF)](malmo/docs/world_model/final_report/main.pdf)** —
+method, results, and a policy probe that grades the actor rather than the
+world model.
+
+### More clips
+
+| Clip | Length | What it shows |
+|---|---|---|
+| [successful_hunts_2x2.mp4](malmo/docs/world_model/demo_videos/highlights/successful_hunts_2x2.mp4) | 27 s | the four hunts above, at full resolution |
+| [biome_navigation.mp4](malmo/docs/world_model/demo_videos/highlights/biome_navigation.mp4) | 129 s | the harder task: a natural biome where terrain hides the cows |
+| [hunt_01_kill_181steps.mp4](malmo/docs/world_model/demo_videos/highlights/hunt_01_kill_181steps.mp4) | 26 s | one hunt in full, reward +147 |
+| [hunt_02_kill_142steps.mp4](malmo/docs/world_model/demo_videos/highlights/hunt_02_kill_142steps.mp4) | 20 s | the fastest kill recorded |
+
+See [demo_videos/README.md](malmo/docs/world_model/demo_videos/README.md) for how
+to record your own.
+
+---
+
+
 **Demo site** (parkour, bridging, world models): from the repo root, `python -m http.server 3456` then open [http://localhost:3456/site/](http://localhost:3456/site/).
 
 **Live split-screen** (Minecraft camera | world-model predictions): `train.py ... --viz-port 8765` or `python malmo/rl/visualization/live_split.py --env hunting --checkpoint <ckpt>`, then open http://localhost:8765/. See `malmo/docs/world_model/report.md` §8.
