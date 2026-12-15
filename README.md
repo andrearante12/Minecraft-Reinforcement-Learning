@@ -43,12 +43,47 @@ batch once.
 method, results, and a policy probe that grades the actor rather than the
 world model.
 
+### The four benchmark biomes
+
+<p align="center">
+  <img src="malmo/docs/world_model/demo_videos/highlights/biomes_2x2.gif"
+       width="480" alt="The agent moving through tundra, plains, desert and meadow">
+</p>
+
+The second stage replaces the arena with four natural worlds: tundra, plains,
+desert and meadow. Terrain and foliage hide the cows, and the ground holds
+sinkholes and lava. These clips run at 3x speed. The meadow panel ends in a
+pit, which is how a large share of benchmark episodes end for every agent.
+
+### How the agent works
+
+<p align="center">
+  <img src="malmo/docs/world_model/figures/architecture.png"
+       width="760" alt="Agent architecture">
+</p>
+
+The camera frame passes through a frozen DINOv2 encoder. Those features plus
+11 body sensors form a 6,539-number observation. A Recurrent State-Space Model
+turns that into a latent state and predicts the next state and reward. The
+actor and critic read the latent state, and a lookahead planner picks the
+action that is actually played.
+
+<p align="center">
+  <img src="malmo/docs/world_model/figures/lookahead_planner.png"
+       width="760" alt="The lookahead planner">
+</p>
+
+The planner is our addition. The actor proposes a few candidate actions. The
+world model imagines several futures for each one. Each future is scored by
+predicted reward plus the critic's value, and the best average wins.
+
 ### More clips
 
 | Clip | Length | What it shows |
 |---|---|---|
 | [successful_hunts_2x2.mp4](malmo/docs/world_model/demo_videos/highlights/successful_hunts_2x2.mp4) | 27 s | the four hunts above, at full resolution |
-| [biome_navigation.mp4](malmo/docs/world_model/demo_videos/highlights/biome_navigation.mp4) | 129 s | the harder task: a natural biome where terrain hides the cows |
+| [biomes_2x2.mp4](malmo/docs/world_model/demo_videos/highlights/biomes_2x2.mp4) | 14 s | the four biomes above, at full resolution |
+| [biome_navigation.mp4](malmo/docs/world_model/demo_videos/highlights/biome_navigation.mp4) | 129 s | one biome episode end to end, at normal speed |
 | [hunt_01_kill_181steps.mp4](malmo/docs/world_model/demo_videos/highlights/hunt_01_kill_181steps.mp4) | 26 s | one hunt in full, reward +147 |
 | [hunt_02_kill_142steps.mp4](malmo/docs/world_model/demo_videos/highlights/hunt_02_kill_142steps.mp4) | 20 s | the fastest kill recorded |
 
@@ -99,33 +134,6 @@ to record your own.
 | New task / environment | [New Environments](./malmo/docs/framework/new_environment.md) — XML + config for new parkour variants; full env class for new task types |
 | New RL algorithm | [New Algorithms](./malmo/docs/framework/new_algorithm.md) — inherit from `BaseAgent`, implement 4 methods |
 | New model architecture | [New Models](./malmo/docs/framework/new_model.md) — implement 3 interface methods, swap in one import line |
-
----
-
-## Extending with Claude (Claude Code users)
-
-If you have a Claude subscription and are using [Claude Code](https://claude.com/claude-code), this repo ships with a set of specialized sub-agents that handle the extension work for you. Just describe what you want in plain English from the repo root — Claude routes the request to the right specialist automatically.
-
-**Two ways to drive it:**
-
-1. **Direct prompts** — say what you want, naturally:
-   - *"Add a new parkour env where the agent jumps over a 4-block gap."*
-   - *"Tune the bridging reward — the agent keeps stalling."*
-   - *"Implement SAC."*
-   - *"What's in the observation vector for simple_jump?"*
-   - *"How do I launch training for three_block_gap?"*
-
-2. **Form-driven (recommended for new users)** — describe a whole experiment in one shot:
-   ```bash
-   cp .claude/templates/EXPERIMENT_TEMPLATE.md my_experiment.md
-   # fill in the fields in plain English, then in Claude Code:
-   # > "run experiment-orchestrator on my_experiment.md"
-   ```
-   The orchestrator parses your form, asks any clarifying questions, and dispatches the specialist agents in order.
-
-**After every edit**, a built-in validator runs automatically (syntax, registry consistency, mission XML, model/algo smoke checks) and surfaces any issues immediately. You can also ask Claude to *"validate"* at any time for a deeper sweep.
-
-See [`CLAUDE.md`](./CLAUDE.md) for the agent roster and project context.
 
 ---
 
