@@ -1,0 +1,41 @@
+% Shared style for the report's diagrams.
+%
+% Sized for an IEEE two-column page: each diagram is drawn at roughly the
+% width it will occupy (about 18 cm for a figure* span), so \includegraphics
+% needs no shrinking and the type renders close to 1:1. The slide versions
+% of these figures were ~2.4:1 and had to be scaled to 0.4x, which is why
+% their labels became unreadable in print.
+\usepackage{amsmath,amssymb}
+\usepackage{tikz}
+\usepackage[T1]{fontenc}
+\usepackage{newtxtext,newtxmath}   % Times, to match IEEEtran
+\usetikzlibrary{arrows.meta,positioning,fit,calc,backgrounds}
+
+\definecolor{cState}{HTML}{6E8B5E}   % memory / latent state
+\definecolor{cStateL}{HTML}{DCE6D4}
+\definecolor{cPerc}{HTML}{4A72A8}    % camera + body sensors
+\definecolor{cPercL}{HTML}{D6E2F0}
+\definecolor{cAct}{HTML}{B5273A}     % action
+\definecolor{cActL}{HTML}{F5D8DC}
+\definecolor{cDream}{HTML}{8A8A8A}   % imagined / no frame
+\definecolor{cDreamL}{HTML}{ECECEC}
+\definecolor{cHead}{HTML}{C98A00}    % training heads
+\definecolor{cHeadL}{HTML}{FBECCB}
+
+\tikzset{
+  bx/.style={draw, rounded corners=2pt, align=center, inner sep=4pt,
+             minimum height=9mm, font=\footnotesize, line width=0.7pt},
+  st/.style ={bx, draw=cState, fill=cStateL},
+  stf/.style={bx, draw=cState, fill=cState!75, text=white},
+  pc/.style ={bx, draw=cPerc,  fill=cPercL},
+  ac/.style ={bx, draw=cAct,   fill=cActL},
+  dr/.style ={bx, draw=cDream, fill=cDreamL, dashed},
+  hd/.style ={bx, draw=cHead,  fill=cHeadL},
+  nt/.style ={bx, draw=black!45, fill=black!4},
+  ar/.style={-{Stealth[length=1.8mm,width=1.4mm]}, line width=0.6pt, draw=black!65},
+  arp/.style={ar, draw=cPerc},
+  ara/.style={ar, draw=cAct},
+  ard/.style={ar, draw=cDream, dashed},
+  tag/.style={font=\scriptsize, inner sep=1.5pt, text=black!70},
+  tagw/.style={tag, fill=white},
+}

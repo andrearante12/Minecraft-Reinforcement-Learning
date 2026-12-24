@@ -1,0 +1,2 @@
+episode,outcome,reward,steps,kills,world_seed,biome,ms_per_action,label
+1,stuck_in_pit,-33.408,46,0,523467673,meadow,18.66,dreamer_video

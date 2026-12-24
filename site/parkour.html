@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Parkour — MalmoRL</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=IBM+Plex+Mono:wght@400;500&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/site.css" />
+</head>
+<body>
+  <header class="bar">
+    <a class="brand" href="index.html">MalmoRL</a>
+    <nav aria-label="Works">
+      <ul class="slots">
+        <li><a href="index.html#parkour" aria-current="page">Parkour</a></li>
+        <li><a href="index.html#bridging">Bridging</a></li>
+        <li><a href="index.html#world-models">World models</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <article class="page page-wide">
+    <a class="back" href="index.html">← Overview</a>
+    <h1>Parkour</h1>
+    <p class="lede">Sprint-jump across gaps of increasing size and geometry. The agent learns from a compact state vector — no pixels, no demos required.</p>
+
+    <h2>Forward pass</h2>
+    <p>Left: a third-person clip (drop <code>site/media/parkour.webm</code> when you have one). Right: a PPO step on <code>simple_jump</code> — voxels at the feet, three-stream net, then π(a|s). Pause and scrub the replay.</p>
+
+    <div class="demo-stage">
+      <div class="clip-slot">
+        <span class="clip-kicker">clip · F5</span>
+        <video autoplay muted loop playsinline poster="media/parkour.jpg" aria-label="Parkour agent sprint-jumping a two-block gap">
+          <source src="media/parkour.webm" type="video/webm" />
+        </video>
+        <p class="clip-fallback">Drop <code>site/media/parkour.webm</code> here.<br />Third person, HUD off. Replay on the right keeps running either way.</p>
+      </div>
+      <div class="net-wrap">
+        <div class="net-controls">
+          <button type="button" id="play">pause</button>
+          <span id="scrub-label">—</span>
+          <input id="scrub" type="range" min="0" max="0" value="0" aria-label="Replay step" />
+        </div>
+        <div class="net-meta">
+          <span id="env">env —</span>
+          <span id="step">step 0</span>
+          <span class="act" id="action">—</span>
+        </div>
+        <div class="net-embed" id="stage">
+          <section class="panel" id="inputs">
+            <h2>Observation</h2>
+            <div id="input-fields"></div>
+          </section>
+          <section class="panel" id="net">
+            <h2>State → action</h2>
+            <canvas id="canvas"></canvas>
+          </section>
+          <section class="panel" id="outputs">
+            <h2>Policy π(a|s)</h2>
+            <div id="action-bars"></div>
+            <h2>Value V(s)</h2>
+            <div id="value-gauge">
+              <div class="gauge-track"><div class="gauge-fill" id="value-fill"></div></div>
+              <div class="gauge-labels">
+                <span id="value-min">—</span>
+                <span id="value-num">—</span>
+                <span id="value-max">—</span>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <h2>Curriculum</h2>
+    <p>The policy only ever trained on a single jump per episode. An adaptive scheduler promotes it when the landing rate holds — one-block, two-block, diagonal, vertical, then three-block. We then drop that same checkpoint on <code>multi_jump_course</code>: four jumps chained, no reset, a layout it never saw in training.</p>
+
+    <div class="course-clip clip-slot">
+      <span class="clip-kicker">eval · multi_jump_course</span>
+      <video autoplay muted loop playsinline poster="media/parkour-course.jpg" aria-label="Curriculum-trained parkour agent clearing a chained four-jump course in one go">
+        <source src="media/parkour-course.webm" type="video/webm" />
+      </video>
+      <p class="clip-fallback">Drop <code>site/media/parkour-course.webm</code> here — the one-shot course clear.</p>
+    </div>
+
+    <ol class="curriculum-track">
+      <li>1-block</li>
+      <li>2-block</li>
+      <li>diagonal</li>
+      <li>vertical</li>
+      <li>3-block</li>
+      <li class="eval">chained course</li>
+    </ol>
+    <p class="note">Trained on isolated gaps. The clip is a zero-shot run of 1-block, 2-block, diagonal, then a vertical — one episode, no intervening reset.</p>
+
+    <p>Adaptive curriculum ran 11,628 episodes, then a mixed-maintenance sampler kept all six gaps in rotation through episode 18,451. Three-block stayed the hard one (20% land); vertical and the diagonals sat around 60%. Rolling success across the mix finished near 60% — enough for the chained course to come together.</p>
+
+    <div class="stat-band">
+      <div><strong>11,628</strong><span>curriculum episodes</span></div>
+      <div><strong>18,451</strong><span>total after mixed</span></div>
+      <div><strong>~60%</strong><span>rolling land rate</span></div>
+    </div>
+
+    <figure class="diagram">
+      <img src="media/parkour-results.svg" alt="Bar chart of landing rates per parkour gap: vertical 66%, diagonals about 60%, one-block and two-block in the 40s, three-block 20%." />
+      <figcaption>Landing rate by gap, over the full 18,451-episode run. Mixed maintenance is the last third.</figcaption>
+    </figure>
+
+    <table class="stat-table">
+      <thead>
+        <tr>
+          <th>Gap</th>
+          <th>Episodes</th>
+          <th>Landed</th>
+          <th>Reward</th>
+          <th>Steps</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>One-block</td><td>2,467</td><td>44.7%</td><td>3.67</td><td>12.1</td></tr>
+        <tr><td>Two-block</td><td>4,036</td><td>42.9%</td><td>3.75</td><td>10.0</td></tr>
+        <tr><td>Three-block</td><td>7,045</td><td>20.1%</td><td>0.99</td><td>9.4</td></tr>
+        <tr><td>Vertical small</td><td>1,912</td><td>66.4%</td><td>6.84</td><td>9.6</td></tr>
+        <tr><td>Diagonal small</td><td>2,165</td><td>58.8%</td><td>5.27</td><td>9.8</td></tr>
+        <tr><td>Diagonal medium</td><td>826</td><td>60.5%</td><td>6.15</td><td>11.5</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Architecture</h2>
+    <p>The agent never sees pixels. PPO trains an actor-critic on a 159-number state: body, landing offset, and a 5×5×6 occupancy grid at the feet.</p>
+
+    <figure class="diagram">
+      <img src="media/arch-parkour.svg" alt="159-d state of body, landing, and voxels encoded by a PPO actor-critic into a 15-action policy and a value head." />
+      <figcaption>State → network → action. PPO trains an actor-critic: three streams join, then split into a policy over 15 actions and a value head.</figcaption>
+    </figure>
+
+    <p class="note">Full lab notes: <a href="../malmo/docs/parkour/report.md">parkour report</a>. Live dashboard: <code>python malmo/rl/visualization/live_viz.py --env simple_jump --checkpoint … --mock</code>.</p>
+  </article>
+
+  <footer class="foot">
+    <span>MalmoRL · parkour</span>
+    <a href="index.html">Overview</a>
+  </footer>
+  <script src="js/clip-slot.js"></script>
+  <script src="js/net-viz.js"></script>
+  <script>
+    NetViz.mount({ source: "json", url: "data/parkour_replay.json", synth: "parkour" });
+  </script>
+</body>
+</html>

@@ -1,0 +1,44 @@
+\documentclass[tikz,border=3pt]{standalone}
+\input{pstyle}
+\begin{document}
+\begin{tikzpicture}[x=1cm, y=1cm]
+  \tikzset{bx/.append style={minimum width=20mm, minimum height=9mm}}
+
+  \node[st, minimum height=30mm, minimum width=17mm] (state) at (0,0)
+       {real state\\\scriptsize $[h_t,z_t]$};
+
+  \node[ac] (c1) at (3.3, 1.9) {$a=$ attack};
+  \node[ac] (c2) at (3.3, 0.0) {$a=$ forward};
+  \node[ac] (c3) at (3.3,-1.9) {$a=$ turn left};
+
+  % imagined rollouts: three per candidate
+  \foreach \y/\n in {2.35/a, 1.9/b, 1.45/c}
+    \node[dr, minimum width=24mm, minimum height=5.5mm, font=\scriptsize] (r1\n) at (6.9,\y) {8-step dream};
+  \foreach \y/\n in {0.45/a, 0.0/b, -0.45/c}
+    \node[dr, minimum width=24mm, minimum height=5.5mm, font=\scriptsize] (r2\n) at (6.9,\y) {8-step dream};
+  \foreach \y/\n in {-1.45/a, -1.9/b, -2.35/c}
+    \node[dr, minimum width=24mm, minimum height=5.5mm, font=\scriptsize] (r3\n) at (6.9,\y) {8-step dream};
+
+  \node[hd] (s1) at (10.3, 1.9) {score 6.6};
+  \node[hd] (s2) at (10.3, 0.0) {score 3.8};
+  \node[hd] (s3) at (10.3,-1.9) {score 0.9};
+
+  \node[stf, minimum height=12mm] (best) at (13.4, 0) {play\\$a=$ attack};
+
+  \foreach \c in {c1,c2,c3} \draw[ara] (state.east) -- (\c.west);
+  \foreach \n in {a,b,c} {
+    \draw[ard] (c1.east) -- (r1\n.west);
+    \draw[ard] (c2.east) -- (r2\n.west);
+    \draw[ard] (c3.east) -- (r3\n.west);
+    \draw[ar]  (r1\n.east) -- (s1.west);
+    \draw[ar]  (r2\n.east) -- (s2.west);
+    \draw[ar]  (r3\n.east) -- (s3.west);
+  }
+  \draw[ar, line width=1pt, draw=cState] (s1.east) -- (best.west);
+
+  \node[tag, align=center, above=1mm of c1] {candidates from the actor};
+  \node[tag, align=center, above=1mm of r1a]
+       {imagined futures, several each};
+  \node[tag, align=center, above=1mm of s1] {mean reward $+$ value};
+\end{tikzpicture}
+\end{document}

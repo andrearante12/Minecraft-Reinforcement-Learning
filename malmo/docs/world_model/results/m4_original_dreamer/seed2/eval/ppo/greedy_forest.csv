@@ -1,0 +1,11 @@
+episode,outcome,reward,steps,kills,world_seed,biome,ms_per_action,label
+1,timeout,-15.677,900,0,104387003,forest,5.69,ppo_vision
+2,timeout,-20.474,900,0,104387003,forest,5.42,ppo_vision
+3,timeout,-32.367,900,0,104387003,forest,5.1,ppo_vision
+4,timeout,-26.527,900,0,104387003,forest,5.18,ppo_vision
+5,timeout,-23.521,900,0,104387003,forest,5.08,ppo_vision
+6,timeout,-19.695,900,0,104387003,forest,5.26,ppo_vision
+7,timeout,-25.896,900,0,104387003,forest,5.28,ppo_vision
+8,timeout,-19.982,900,0,104387003,forest,5.18,ppo_vision
+9,timeout,-24.055,900,0,104387003,forest,5.21,ppo_vision
+10,timeout,-31.395,900,0,104387003,forest,5.2,ppo_vision

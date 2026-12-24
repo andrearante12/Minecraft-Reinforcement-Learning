@@ -1,0 +1,54 @@
+\documentclass[tikz,border=3pt]{standalone}
+\input{pstyle}
+\begin{document}
+\begin{tikzpicture}[x=1cm, y=1cm]
+  \tikzset{bx/.append style={minimum width=21mm}}
+
+  % ---- inputs ---------------------------------------------------------------
+  \node[st]  (hprev) at (0, 2.0) {$h_{t-1}$\\\scriptsize memory, 256};
+  \node[st]  (zprev) at (0, 0.8) {$z_{t-1}$\\\scriptsize sample, 32};
+  \node[ac]  (aprev) at (0,-0.4) {$a_{t-1}$\\\scriptsize last action};
+
+  % ---- recurrent core -------------------------------------------------------
+  \node[stf, minimum height=22mm, minimum width=15mm] (gru) at (3.1,0.8)
+       {GRU\\\scriptsize 256};
+
+  % ---- prior / posterior branches -------------------------------------------
+  \node[dr] (prior) at (6.4, 2.3) {prior\\\scriptsize from $h_t$ only};
+  \node[st] (post)  at (6.4,-0.9) {posterior\\\scriptsize from $h_t$, $e_t$};
+  \node[dr] (zhat)  at (9.5, 2.3) {$\hat z_t$\\\scriptsize forecast, 32};
+  \node[st] (z)     at (9.5,-0.9) {$z_t$\\\scriptsize sample, 32};
+
+  \node[stf, minimum height=16mm] (state) at (12.6, 0.8)
+       {state $[h_t,z_t]$\\\scriptsize 288};
+
+  % ---- perception row -------------------------------------------------------
+  \node[nt] (obs) at (0,-3.0) {frame $+$ 11 proprio};
+  \node[pc] (enc) at (3.1,-3.0) {frozen DINOv2\\\scriptsize $+$ MLPs};
+  \node[pc] (emb) at (6.4,-3.0) {$e_t$\\\scriptsize embedding, 1152};
+
+  % ---- edges ----------------------------------------------------------------
+  \draw[ar]  (hprev.east) -| ($(gru.west)+(-0.45,0)$) |- (gru.west);
+  \draw[ar]  (zprev.east) -- (gru.west);
+  \draw[ara] (aprev.east) -| ($(gru.west)+(-0.45,0)$) |- (gru.west);
+
+  \draw[ar] (gru.east) -| ($(gru.east)+(0.5,0)$) |- (prior.west);
+  \draw[ar] (gru.east) -| ($(gru.east)+(0.5,0)$) |- (post.west);
+  \draw[ard] (prior) -- (zhat);
+  \draw[ar]  (post)  -- (z);
+
+  \draw[arp] (obs) -- (enc);
+  \draw[arp] (enc) -- (emb);
+  \draw[arp] (emb) -- (post);
+
+  % h_t straight through to the state
+  \draw[ar] (gru.east) -- node[tagw, pos=0.30] {$h_t$} (state.west);
+  \draw[ar] (z.east) -| ($(z.east)+(0.6,0)$) |- (state.south west);
+
+  \draw[{Stealth[length=1.6mm]}-{Stealth[length=1.6mm]}, draw=cAct!85,
+        line width=0.6pt, dashed] (zhat.south) -- (z.north)
+        node[tag, pos=0.30, right=1pt, fill=white, text=cAct] {KL};
+
+  \node[tag, above=0.6mm of prior] {used in imagination: no frame};
+\end{tikzpicture}
+\end{document}

@@ -1,0 +1,11 @@
+episode,outcome,reward,steps,kills,world_seed,biome,ms_per_action,label
+1,timeout,-32.0,900,0,85253262,plains,2.48,dreamer_v1
+2,stuck_in_pit,-42.468,64,0,85253262,plains,2.09,dreamer_v1
+3,stuck_in_pit,-41.32,223,0,523467673,meadow,2.12,dreamer_v1
+4,stuck_in_pit,-36.34,132,0,229543111,tundra,2.16,dreamer_v1
+5,stuck_in_pit,-41.589,637,0,85253262,plains,2.2,dreamer_v1
+6,stuck_in_pit,-32.447,141,0,85253262,plains,2.17,dreamer_v1
+7,timeout,-47.235,900,0,85253262,plains,2.13,dreamer_v1
+8,stuck_in_pit,-51.475,320,0,85253262,plains,2.22,dreamer_v1
+9,timeout,-35.869,900,0,85253262,plains,2.12,dreamer_v1
+10,stuck_in_pit,-45.524,259,0,523467673,meadow,2.23,dreamer_v1

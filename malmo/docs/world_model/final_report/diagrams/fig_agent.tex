@@ -1,0 +1,28 @@
+\documentclass[tikz,border=3pt]{standalone}
+\input{pstyle}
+\begin{document}
+\begin{tikzpicture}[x=1cm, y=1cm]
+  \tikzset{bx/.append style={minimum width=24mm, minimum height=12mm}}
+
+  \node[nt]  (env)  at (0,    0) {Minecraft\\\scriptsize frame $+$ sensors, reward};
+  \node[pc]  (enc)  at (3.3,  0) {frozen DINOv2\\\scriptsize encoder};
+  \node[st]  (buf)  at (6.6,  0) {replay buffer\\\scriptsize real transitions};
+  \node[hd]  (train)at (9.9,  0) {fit world model\\\scriptsize next features, reward, end};
+  \node[dr]  (imag) at (13.2, 0) {imagination\\\scriptsize 8-step rollouts};
+
+  \node[stf] (ac)   at (13.2,-2.3) {actor $+$ critic\\\scriptsize trained in imagination};
+  \node[ac]  (act)  at (6.6, -2.3) {action\\\scriptsize 1 of 12};
+
+  \draw[arp] (env)  -- (enc);
+  \draw[ar]  (enc)  -- (buf);
+  \draw[ar]  (buf)  -- (train);
+  \draw[ar]  (train)-- (imag);
+  \draw[ard] (imag) -- (ac);
+  \draw[ara] (ac)   -- (act);
+  \draw[ara] (act)  -| (env);
+
+  \node[tag, align=center, above=1mm of buf] {reused $\approx$160$\times$};
+  \node[tag, align=left, right=1mm of $(imag.south)!0.5!(ac.north)$]
+       {no game time};
+\end{tikzpicture}
+\end{document}

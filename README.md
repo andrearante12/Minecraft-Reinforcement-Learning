@@ -2,9 +2,103 @@
 
 A framework for training reinforcement learning agents in Minecraft using Microsoft Malmo. Define a task, pick an algorithm, train, and evaluate.
 
-Built-in tasks include parkour (jumping across gaps) and block-bridging, but the framework is designed to support any Minecraft-based RL task.
+Built-in tasks include parkour (jumping across gaps), block-bridging, and a hunting world-model line, but the framework is designed to support any Minecraft-based RL task.
 
-**First time setup?** See [Setup & Installation](./Malmo/docs/framework/setup.md) before continuing (Linux: [setup_linux.md](./malmo/docs/framework/setup_linux.md)).
+---
+
+## Demo: world models for hunting
+
+<p align="center">
+  <img src="malmo/docs/world_model/demo_videos/highlights/successful_hunts_2x2.gif"
+       width="480" alt="Four successful hunts, shown together">
+</p>
+
+Four successful hunts from one greedy evaluation run, played at the same time.
+Each quadrant is the agent's own camera, which is also what the world model
+receives. The labels give the step count and the episode reward.
+
+The agent fits a recurrent latent world model to frozen DINOv2 features, then
+trains its actor and critic on rollouts imagined inside that model. Imagined
+steps cost GPU time instead of game time. That matters here, because Malmo
+holds every control step for about 0.15 s, so real experience is the scarce
+resource.
+
+Three agents ran on the same inputs, reward, demonstrations and step budget.
+DreamerV1 is our own implementation of the original paper. Our agent is that
+same code with four changes and a lookahead planner added, so the gap between
+the two columns is the additions alone.
+
+| Over two seeds | Ours | PPO | DreamerV1 |
+|---|---|---|---|
+| Flat arena, kill episodes | **63.8 %** | 64.0 % | 2.0 % |
+| Four biomes, kills | **22 / 124** | 18 / 125 | 0 / 200 |
+| Four biomes, pit deaths | **18** | 25 | 99 |
+| Reward, final third | **+28** | -13 | -37 |
+
+PPO starts strong and degrades. Our agent starts worse and improves, because
+the world model keeps being refined from replayed data while PPO sees each
+batch once.
+
+**[Read the report (PDF)](malmo/docs/world_model/final_report/main.pdf)** —
+method, results, and a policy probe that grades the actor rather than the
+world model.
+
+### The four benchmark biomes
+
+<p align="center">
+  <img src="malmo/docs/world_model/demo_videos/highlights/biomes_2x2.gif"
+       width="480" alt="The agent moving through tundra, plains, desert and meadow">
+</p>
+
+The second stage replaces the arena with four natural worlds: tundra, plains,
+desert and meadow. Terrain and foliage hide the cows, and the ground holds
+sinkholes and lava. These clips run at 3x speed. The meadow panel ends in a
+pit, which is how a large share of benchmark episodes end for every agent.
+
+### How the agent works
+
+<p align="center">
+  <img src="malmo/docs/world_model/figures/architecture.png"
+       width="760" alt="Agent architecture">
+</p>
+
+The camera frame passes through a frozen DINOv2 encoder. Those features plus
+11 body sensors form a 6,539-number observation. A Recurrent State-Space Model
+turns that into a latent state and predicts the next state and reward. The
+actor and critic read the latent state, and a lookahead planner picks the
+action that is actually played. Both agents start from the same warm start:
+500 updates of behavioural cloning on 60 recorded demonstrations.
+
+<p align="center">
+  <img src="malmo/docs/world_model/figures/lookahead_planner.png"
+       width="760" alt="The lookahead planner">
+</p>
+
+The planner is our addition. The actor proposes a few candidate actions. The
+world model imagines several futures for each one. Each future is scored by
+predicted reward plus the critic's value, and the best average wins.
+
+### More clips
+
+| Clip | Length | What it shows |
+|---|---|---|
+| [successful_hunts_2x2.mp4](malmo/docs/world_model/demo_videos/highlights/successful_hunts_2x2.mp4) | 27 s | the four hunts above, at full resolution |
+| [biomes_2x2.mp4](malmo/docs/world_model/demo_videos/highlights/biomes_2x2.mp4) | 14 s | the four biomes above, at full resolution |
+| [biome_navigation.mp4](malmo/docs/world_model/demo_videos/highlights/biome_navigation.mp4) | 129 s | one biome episode end to end, at normal speed |
+| [hunt_01_kill_181steps.mp4](malmo/docs/world_model/demo_videos/highlights/hunt_01_kill_181steps.mp4) | 26 s | one hunt in full, reward +147 |
+| [hunt_02_kill_142steps.mp4](malmo/docs/world_model/demo_videos/highlights/hunt_02_kill_142steps.mp4) | 20 s | the fastest kill recorded |
+
+See [demo_videos/README.md](malmo/docs/world_model/demo_videos/README.md) for how
+to record your own.
+
+---
+
+
+**Demo site** (parkour, bridging, world models): from the repo root, `python -m http.server 3456` then open [http://localhost:3456/site/](http://localhost:3456/site/).
+
+**Live split-screen** (Minecraft camera | world-model predictions): `train.py ... --viz-port 8765` or `python malmo/rl/visualization/live_split.py --env hunting --checkpoint <ckpt>`, then open http://localhost:8765/. See `malmo/docs/world_model/report.md` §8.
+
+**First time setup?** See [Setup & Installation](./malmo/docs/framework/setup.md) before continuing (Linux: [setup_linux.md](./malmo/docs/framework/setup_linux.md)).
 
 > **Windows vs Linux commands:** examples below use Windows syntax (`.\Malmo\...`, `.\launchClient.bat`). On Linux, use lowercase forward-slash paths and the `.sh` launcher: `cd malmo/Minecraft && ./launchClient.sh`, and run python as `python malmo/rl/...`.
 
@@ -12,58 +106,35 @@ Built-in tasks include parkour (jumping across gaps) and block-bridging, but the
 
 ### Framework
 
-- [Setup & Installation](./Malmo/docs/framework/setup.md) — conda environments, Malmo installation, env vars
-- [Observation Vector](./Malmo/docs/framework/observation_vector.md) — what the agent perceives on each step
-- [Action Space](./Malmo/docs/framework/action_space.md) — available actions and how to modify them
-- [Behavioral Cloning](./Malmo/docs/framework/behavioral_cloning.md) — demo recording, replay, BC + PPO pipeline
-- [Curriculum Training](./Malmo/docs/framework/curriculum_training.md) — multi-env training with sequential, weighted, or adaptive progression
-- [New Environments](./Malmo/docs/framework/new_environment.md) — how to add a new Malmo environment
-- [New RL Algorithms](./Malmo/docs/framework/new_algorithm.md) — how to add a new training algorithm
-- [New Model Architectures](./Malmo/docs/framework/new_model.md) — how to swap in a different network
+- [Setup & Installation](./malmo/docs/framework/setup.md) — conda environments, Malmo installation, env vars
+- [Observation Vector](./malmo/docs/framework/observation_vector.md) — what the agent perceives on each step
+- [Action Space](./malmo/docs/framework/action_space.md) — available actions and how to modify them
+- [Behavioral Cloning](./malmo/docs/framework/behavioral_cloning.md) — demo recording, replay, BC + PPO pipeline
+- [Curriculum Training](./malmo/docs/framework/curriculum_training.md) — multi-env training with sequential, weighted, or adaptive progression
+- [New Environments](./malmo/docs/framework/new_environment.md) — how to add a new Malmo environment
+- [New RL Algorithms](./malmo/docs/framework/new_algorithm.md) — how to add a new training algorithm
+- [New Model Architectures](./malmo/docs/framework/new_model.md) — how to swap in a different network
 
 ### Parkour
 
-- [Parkour Guide](./Malmo/docs/parkour/report.md) — world layout, observation space, action space, reward shaping, training pipeline
+- [Parkour Guide](./malmo/docs/parkour/report.md) — world layout, observation space, action space, reward shaping, training pipeline
 
 ### Bridging
 
-- [Bridging Guide](./Malmo/docs/bridging/bridging.md) — world layout, observation space, action space, reward shaping, training pipeline
+- [Bridging Guide](./malmo/docs/bridging/bridging.md) — world layout, observation space, action space, reward shaping, training pipeline
+
+### World models
+
+- [Uncertainty-aware imagination](./malmo/docs/world_model/report.md) — Dreamer on hunting, ensemble aleatoric/epistemic split
 
 
 ## Extending the Framework to Custom Tasks
 
 | What to add | Guide |
 |-------------|-------|
-| New task / environment | [New Environments](./Malmo/docs/framework/new_environment.md) — XML + config for new parkour variants; full env class for new task types |
-| New RL algorithm | [New Algorithms](./Malmo/docs/framework/new_algorithm.md) — inherit from `BaseAgent`, implement 4 methods |
-| New model architecture | [New Models](./Malmo/docs/framework/new_model.md) — implement 3 interface methods, swap in one import line |
-
----
-
-## Extending with Claude (Claude Code users)
-
-If you have a Claude subscription and are using [Claude Code](https://claude.com/claude-code), this repo ships with a set of specialized sub-agents that handle the extension work for you. Just describe what you want in plain English from the repo root — Claude routes the request to the right specialist automatically.
-
-**Two ways to drive it:**
-
-1. **Direct prompts** — say what you want, naturally:
-   - *"Add a new parkour env where the agent jumps over a 4-block gap."*
-   - *"Tune the bridging reward — the agent keeps stalling."*
-   - *"Implement SAC."*
-   - *"What's in the observation vector for simple_jump?"*
-   - *"How do I launch training for three_block_gap?"*
-
-2. **Form-driven (recommended for new users)** — describe a whole experiment in one shot:
-   ```bash
-   cp .claude/templates/EXPERIMENT_TEMPLATE.md my_experiment.md
-   # fill in the fields in plain English, then in Claude Code:
-   # > "run experiment-orchestrator on my_experiment.md"
-   ```
-   The orchestrator parses your form, asks any clarifying questions, and dispatches the specialist agents in order.
-
-**After every edit**, a built-in validator runs automatically (syntax, registry consistency, mission XML, model/algo smoke checks) and surfaces any issues immediately. You can also ask Claude to *"validate"* at any time for a deeper sweep.
-
-See [`CLAUDE.md`](./CLAUDE.md) for the agent roster and project context.
+| New task / environment | [New Environments](./malmo/docs/framework/new_environment.md) — XML + config for new parkour variants; full env class for new task types |
+| New RL algorithm | [New Algorithms](./malmo/docs/framework/new_algorithm.md) — inherit from `BaseAgent`, implement 4 methods |
+| New model architecture | [New Models](./malmo/docs/framework/new_model.md) — implement 3 interface methods, swap in one import line |
 
 ---
 
@@ -120,7 +191,7 @@ conda activate train_env
 python Malmo/rl/evaluation/evaluate.py --env bridging --checkpoint checkpoints/sb3_bridging_final.zip --episodes 50 --port 10002
 ```
 
-See the [Bridging Guide](./Malmo/docs/bridging/bridging.md) for full details.
+See the [Bridging Guide](./malmo/docs/bridging/bridging.md) for full details.
 
 ---
 
@@ -164,7 +235,7 @@ Train across multiple environments in a single run with automatic progression:
 python Malmo/rl/training/train.py --curriculum path/to/curriculum.json --algo ppo --base-port 10002
 ```
 
-See [Curriculum Training](./Malmo/docs/framework/curriculum_training.md) for the JSON format.
+See [Curriculum Training](./malmo/docs/framework/curriculum_training.md) for the JSON format.
 
 ---
 

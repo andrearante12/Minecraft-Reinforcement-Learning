@@ -1,0 +1,32 @@
+/home/andre/.cache/torch/hub/facebookresearch_dinov2_main/dinov2/layers/swiglu_ffn.py:51: UserWarning: xFormers is not available (SwiGLU)
+  warnings.warn("xFormers is not available (SwiGLU)")
+/home/andre/.cache/torch/hub/facebookresearch_dinov2_main/dinov2/layers/attention.py:33: UserWarning: xFormers is not available (Attention)
+  warnings.warn("xFormers is not available (Attention)")
+/home/andre/.cache/torch/hub/facebookresearch_dinov2_main/dinov2/layers/block.py:40: UserWarning: xFormers is not available (Block)
+  warnings.warn("xFormers is not available (Block)")
+DreamerVideo initialized on device: cuda
+  Video world model (RSSM) params: 9928347
+  Latent actor-critic params: 284941
+  RSSM: deter=256 stoch=32 | seq_len=32 | video 224x224x3
+  Imagination horizon: 8 | batch: 256 | lambda: 0.95
+  Learning starts at 1000 real transitions
+  Frozen encoder: dinov2_vits14 | tokens 17x384 | input 224px
+  Loaded 50 demo episodes (22798 steps, 36 kills in set, outcomes killed/mission_ended/timeout) from malmo/demos/hunting_vision_cow_L1
+  L1: 38 train / 12 held-out episodes (22798 steps)
+Checkpoint loaded: malmo/rl/checkpoints/dreamer_video_hunting_vision_dreamer_video_20k_E1noauto_ep26_final.pt
+
+=== scorecard: dreamer_video_hunting_vision_dreamer_video_20k_E1noauto_ep26_final.pt   (train 38 eps / held-out 12 eps; tags L1)
+  --- L1: posterior readout bearing 0.38 dist -0.07 in_range 0.66 (held-out steps 6694)
+  tag     k        bear    dist   inrng |  tok/cp  tok/po |  r_cor    gap  kill% false%  R_cor |   AUCk   AUCh hazR2
+  L1      1        0.30   -0.05    0.59 |    2.33    1.10 |   0.13  -0.32      0    0.4   0.75 |   0.99    nan   nan
+  L1      4        0.23    0.07    0.53 |    1.43    1.23 |   0.19  -0.14      0    0.5   0.38 |    nan    nan   nan
+  L1      8        0.09   -0.01    0.49 |    1.29    1.37 |   0.07  -0.07      0    0.6   0.33 |    nan    nan   nan
+  action reward in/out of range: fwd +0.04/+0.04  back +0.56/+0.11  strafeL +0.33/+0.08  strafeR +0.24/+0.07  sprint +0.14/+0.04  turnL +0.19/+0.07  turnR +0.16/+0.11  lookUp +0.04/+0.07  lookDown +0.25/+0.02  attack +2.34/+0.64  noop +0.65/+0.09  jumpFwd +0.21/+0.03
+  --- ALL: posterior readout bearing 0.37 dist -0.04 in_range 0.66 (held-out steps 6694)
+  tag     k        bear    dist   inrng |  tok/cp  tok/po |  r_cor    gap  kill% false%  R_cor |   AUCk   AUCh hazR2
+  ALL     1        0.30   -0.11    0.58 |    2.33    1.10 |   0.18  -0.32      0    0.4   0.85 |   0.99    nan   nan
+  ALL     4        0.20    0.09    0.55 |    1.43    1.24 |   0.19  -0.14      0    0.7   0.54 |    nan    nan   nan
+  ALL     8        0.01    0.05    0.44 |    1.28    1.36 |   0.11  -0.10      0    0.7   0.46 |    nan    nan   nan
+  action reward in/out of range: fwd +0.06/+0.03  back +0.60/+0.09  strafeL +0.33/+0.07  strafeR +0.27/+0.06  sprint +0.14/+0.03  turnL +0.20/+0.05  turnR +0.19/+0.10  lookUp +0.06/+0.05  lookDown +0.26/+0.01  attack +2.34/+0.63  noop +0.70/+0.08  jumpFwd +0.22/+0.02
+  (10s)
+wrote /tmp/claude-1000/-home-andre-Minecraft-Reinforcement-Learning/12919770-cf7e-464b-86ac-6134142feca6/scratchpad/wm/E1.json

@@ -1,0 +1,600 @@
+%% Final project report — world-model hunting agent in Minecraft.
+%% Build:  latexmk -pdf main.tex
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+
+\graphicspath{{figures/}{../figures/}}
+\newcommand{\best}[1]{\textbf{#1}}
+\newcommand{\unit}[1]{\,\textrm{#1}}
+
+\begin{document}
+
+\title{World Models in Minecraft}
+
+\author{%
+\IEEEauthorblockN{Andre Arante}
+\IEEEauthorblockA{\textit{Dept.\ of Electrical and Computer Engineering}\\
+\textit{The George Washington University}\\
+andre.arante@gwmail.gwu.edu}
+\and
+\IEEEauthorblockN{Kennedy Obi}
+\IEEEauthorblockA{\textit{Dept.\ of Electrical and Computer Engineering}\\
+\textit{The George Washington University}\\
+kennedy.obi@gwmail.gwu.edu}
+}
+
+\maketitle
+
+\begin{abstract}
+Hunting an animal in Minecraft is a long-horizon control problem, and the
+Malmo platform makes every control step a blocking hold of roughly
+$0.15\unit{s}$. An agent that needs millions of steps therefore needs weeks
+of wall-clock time. A world model offers a way around that cost, since it
+lets the agent train its policy on imagined rollouts that consume GPU time
+rather than game time. We build a recurrent latent world model on frozen
+DINOv2 features. The task requires the agent to find a moving animal, track
+it, close the distance and kill it, while avoiding pits and lava. We
+compare our agent against Proximal Policy Optimization (PPO) and against
+DreamerV1 itself. We first implemented DreamerV1 from the original paper,
+then built our agent on that same code by adding four changes. The
+comparison is therefore the same codebase with and without our additions,
+and the inputs, actions, reward, demonstrations, step budget and evaluation
+are held fixed. Over two seeds our agent ties PPO on a flat arena, at
+63.8\,\% against 64.0\,\% kill episodes. On four natural biomes it leads,
+with 22 kills to 18, 18 pit deaths to 25, and a final-third reward of $+28$
+against $-13$. DreamerV1 without our additions scores no kills in 200
+benchmark episodes. We then add a \emph{policy probe}, which replays
+recorded demonstrations and asks the actor what it would do at each step.
+It grades the policy instead of the world model, and it shows that the
+shaped reward left the agent almost no incentive to approach its prey. Every
+shaping term either telescoped or was policy-invariant. Replacing those terms with two
+non-telescoping ones raises the approach rate from 12\,\% to 77\,\%, which
+matches a scripted teacher, and improves the world model's own
+representation of the prey.
+\end{abstract}
+
+\section{Introduction}
+
+Reinforcement learning is expensive when the environment is slow. In
+Minecraft through the Malmo platform~\cite{malmo}, one control step is a
+blocking hold of about $0.15\unit{s}$. An agent that needs millions of
+steps therefore needs weeks. Hunting is harder still. The agent must find
+an animal it usually cannot see. It must track that animal as it moves. It
+must then close the distance, aim, and strike. The reward arrives only at
+the end of that chain. The terrain also holds hazards that end the episode
+at once, such as open pits and pools of lava. A chase that goes straight at
+the prey can walk the agent into a hole, so it must route around them as it
+hunts.
+
+A \emph{world model} offers a way out~\cite{ha2018}. The agent learns how
+the world responds to its actions. It then trains its policy inside that
+model instead of only on real steps. Imagined steps cost GPU time rather
+than game time. The same real experience is therefore reused far more
+often. This idea drives DreamerV1~\cite{dreamerv1} and its
+successors~\cite{planet,dreamerv2,dreamerv3}. It is also what let DreamerV3
+collect diamonds in Minecraft and DayDreamer train physical robots in
+hours~\cite{daydreamer}.
+
+This report asks one narrow question. Given the same inputs, reward,
+demonstrations and step budget, does a world model beat a strong model-free
+baseline on this task? It does on the harder worlds. A second instrument
+then measures what the policy actually does, rather than what it scores.
+That instrument shows why the agent wins, and how to improve it further.
+
+\section{Task and Setup}
+
+\subsection{Environments}
+
+Both stages are built on Malmo~\cite{malmo}.
+
+\textbf{Warm-up.} A flat walled arena holds one cow and no hazards.
+Episodes last 200 steps. The budget is 20{,}000 environment steps. This
+stage isolates the hunt: find, approach, aim, strike.
+
+\textbf{Benchmark.} Four natural biomes replace the arena. They are meadow,
+plains with lava pools, tundra, and desert with sinkholes. Each episode
+holds three cows. The terrain hides them, and hazards end the episode.
+Episodes run to 900 steps. The budget is 50{,}000 steps, continued from the
+warm-up checkpoint. A forest world is held out for evaluation only.
+
+\begin{figure*}[t]
+\centering
+\setlength{\tabcolsep}{2pt}
+\renewcommand{\arraystretch}{0.9}
+\begin{tabular}{ccc}
+\includegraphics[width=0.30\textwidth]{env_arena.jpg} &
+\includegraphics[width=0.30\textwidth]{env_meadow.jpg} &
+\includegraphics[width=0.30\textwidth]{env_plains.jpg} \\
+\small (a) Flat arena & \small (b) Meadow & \small (c) Plains \\[3pt]
+\includegraphics[width=0.30\textwidth]{env_tundra.jpg} &
+\includegraphics[width=0.30\textwidth]{env_desert.jpg} &
+\includegraphics[width=0.30\textwidth]{env_lava.jpg} \\
+\small (d) Tundra & \small (e) Desert, with a sinkhole & \small (f) A lava pool \\
+\end{tabular}
+\caption{The two stages, as the agent sees them. (a) is the warm-up arena:
+flat, walled, one cow, no hazards. (b) to (e) are the four benchmark
+biomes, where terrain and foliage hide the cows. (e) and (f) show the two
+hazards. A fall into a sinkhole or a step into lava ends the episode at
+once.}
+\label{fig:envs}
+\end{figure*}
+
+\subsection{Observations, actions and reward}
+
+Each step gives a $224\times224$ camera frame and 11 proprioception values.
+Those values are on-ground, yaw, pitch, velocity, position relative to
+spawn, food, and health. The frame passes through a frozen DINOv2 ViT-S/14
+encoder~\cite{dinov2}. This gives $17\times384 = 6{,}528$ features, so the
+full observation is 6{,}539 numbers (Fig.~\ref{fig:shared}). The encoder is
+never updated. The action set has 12 discrete choices: forward, back,
+sprint forward, jump forward, strafe left, strafe right, turn left, turn
+right, look up, look down, attack, and no-op.
+
+The reward is dense, so the long horizon stays traversable. Its terms are:
+
+\begin{itemize}
+\item \textbf{Kill:} $+100$.
+\item \textbf{Damage dealt:} a term for each point of health removed.
+\item \textbf{Closing on the target:} $+1$ per block.
+\item \textbf{Aiming at the target:} a small bonus.
+\item \textbf{Each step taken:} a small penalty.
+\item \textbf{Death in a pit or in lava:} $-30$.
+\end{itemize}
+
+A cow has 10
+health and takes three hits. Attacks fire automatically once the agent is
+aligned and within range. A kill therefore requires the policy to find the
+animal, close on it, and hold its aim.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_shared.pdf}
+\caption{The shared setup. All three agents receive the same 6{,}539-number
+observation. It holds frozen DINOv2 image features plus 11 body sensors.
+All three emit one of 12 discrete actions and a value estimate. Only the
+component in the middle differs.}
+\label{fig:shared}
+\end{figure*}
+
+\subsection{What is held fixed}
+
+Every arm gets the same observation, action set and reward. Every arm also
+gets the same 60 scripted demonstrations, which hold 5{,}932 steps and 50
+kills. Each arm runs 500 updates of behavioural cloning before
+reinforcement learning begins. Each arm receives the same training-time
+privileged labels through an auxiliary head, in the asymmetric actor-critic
+style~\cite{asymmetric}. The step budgets, the three Minecraft clients in
+lockstep, and the evaluation protocol are also shared. At test time every
+arm sees pixels and proprioception only.
+
+\section{The Three Agents}
+
+Three agents run on this task. PPO is the model-free control. DreamerV1,
+which we implemented from the original paper, is the model-based control.
+Our agent is that same DreamerV1 code with four changes and a planner
+added, so any difference between the two comes from our additions alone.
+
+\subsection{PPO baseline}
+
+PPO~\cite{ppo} is the standard model-free control. Its policy is a
+feedforward network over the current observation. It has no memory, so an
+animal that leaves the frame is forgotten. Training alternates collection
+and update. The agent acts for 512 steps into a rollout buffer. Generalized
+advantage estimation~\cite{gae} scores those actions. Four passes of a
+clipped objective then update the policy, and the batch is discarded.
+Because each batch is used once, PPO needs a large amount of real
+interaction. Real interaction is exactly what is expensive here.
+
+\subsection{DreamerV1 baseline}
+
+We implemented DreamerV1~\cite{dreamerv1} from the original paper. It is
+both our second baseline and the foundation of our own agent. This
+subsection describes it as published. The next subsection describes what we
+added.
+
+DreamerV1 keeps real transitions in a replay buffer
+(Fig.~\ref{fig:dreamer}). It fits a Recurrent State-Space
+Model~\cite{planet} to them. It then trains an actor and a critic almost
+entirely on rollouts imagined inside that model.
+
+Fig.~\ref{fig:rssm} shows one time step. A GRU~\cite{gru} carries a
+256-dimensional deterministic memory $h_t$. A \emph{prior} predicts the
+next stochastic latent without seeing a frame. A \emph{posterior} corrects
+that prediction from the encoded observation. A KL term ties the two
+together. The model state $[h_t, z_t]$ is 288 numbers. Heads on that state
+predict the DINOv2 tokens, the proprioception, the reward, the episode
+continuation, and the privileged auxiliary labels. In imagination there is
+no frame. The prior's prediction then replaces the posterior, and the model
+runs open-loop.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_agent.pdf}
+\caption{The world-model agent. Real experience fills a replay buffer. The
+world model is trained from it to predict the next features, the reward and
+the episode end. The actor and critic are then trained on imagined
+rollouts, which cost no game time.}
+\label{fig:dreamer}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_rssm.pdf}
+\caption{One step inside the Recurrent State-Space Model. The GRU carries
+the deterministic memory. The prior predicts the stochastic latent blind.
+The posterior corrects it from the encoded frame, and a KL term ties them
+together.}
+\label{fig:rssm}
+\end{figure*}
+
+\subsection{Our agent: four changes to DreamerV1}
+
+Our agent is the code above with four changes added. Each change is
+motivated by this task. The baseline runs with all four turned off.
+
+First, we use \textbf{frozen pretrained features} instead of a learned
+encoder, following DINO-WM~\cite{dinowm}. This is cheaper and needs less
+data. It also means the representation does not move underneath the policy.
+Second, we \textbf{reconstruct those features rather than pixels}, so the
+training loop holds no pixel decoder. Third, we use \textbf{discrete
+actions}. A categorical actor is trained by REINFORCE on normalised
+$\lambda$-returns with an entropy bonus, rather than by backpropagating
+through the dynamics. Fourth, an \textbf{auxiliary head} regresses the
+cow's bearing, distance and in-range flag from the model state during
+training. PPO is given the same head, so it is not an advantage of one arm.
+
+Two further choices proved important. The reward and continuation heads
+read the \emph{next} latent and take no action input. The reward head is
+also a five-member ensemble, aggregated pessimistically. Without this the
+head learns from the demonstrations that attacking always pays, and the
+actor then exploits that error. Separately, the KL term is weighted down,
+at scale $0.1$ with three free nats. The posterior then carries about 4
+nats per step instead of 1.
+
+\subsection{Lookahead planner}
+
+DreamerV1 uses imagination only during training. At play time its actor
+emits an action directly. Our addition uses imagination at play time as
+well (Fig.~\ref{fig:planner}). The actor proposes a few candidate actions.
+The world model imagines several futures for each candidate. Every future
+is scored by its predicted rewards plus the critic's value. The action with
+the best average score is played. The animal's motion is uncertain, so each
+candidate is judged across many possible reactions rather than one.
+
+The planner is an evaluation-time option. It costs about $+12\unit{ms}$ per
+action. In our tests it matched the plain policy rather than beating it.
+The results below therefore come from the plain policy, with the planner
+switched off.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_planner.pdf}
+\caption{The lookahead planner, our addition to DreamerV1. Each candidate
+action from the actor is rolled out several times inside the world model.
+Each rollout is scored by predicted reward plus the critic's value. The
+action with the highest average score is played.}
+\label{fig:planner}
+\end{figure*}
+
+\subsection{What the model buys}
+
+Table~\ref{tab:compute} compares the two arms over the same 20{,}000 real
+steps. PPO performs 39 updates. It uses each step four times and then
+discards it. Our agent performs 6{,}334 updates. It replays each real step
+about 160 times. It also takes roughly 13 million imagined steps, which is
+about 650 per real step. Those imagined steps cost GPU time and no game
+time. The price is a slower step.
+
+\begin{table}[t]
+\caption{Use of the same 20{,}000 real environment steps.}
+\label{tab:compute}
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrr}
+\toprule
+& \textbf{PPO} & \textbf{Ours} \\
+\midrule
+Training updates & 39 & 6{,}334 \\
+Reuse of each real step & 4$\times$ & $\approx$160$\times$ \\
+Imagined steps (no game time) & 0 & $\approx$13 million \\
+Wall clock per real step & 0.18\unit{s} & 0.28\unit{s} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Results}
+\label{sec:results}
+
+\subsection{Against PPO and DreamerV1}
+
+Table~\ref{tab:main} is the headline comparison. Figs.~\ref{fig:warmup}
+to~\ref{fig:benchkills} show the runs behind it.
+
+On the flat arena our agent kills in 60.5\,\% and 67.1\,\% of episodes
+across two seeds. PPO kills in 51.5\,\% and 76.5\,\%. The two-seed means
+are 63.8\,\% and 64.0\,\%, so this stage is a tie. The spread within each
+arm is larger than the gap between them.
+
+The four-biome benchmark separates the arms. Over two seeds our agent
+scores 22 kills in 124 episodes. PPO scores 18 in 125. Our agent dies in 18
+pits against PPO's 25. The clearer difference is the trend. PPO starts
+strong on its warm start and then degrades. Its reward by thirds runs
+$+47 \rightarrow -20 \rightarrow -22$ on one seed. Our agent starts worse
+and improves, at $-13 \rightarrow -8 \rightarrow +43$. Averaged over seeds,
+the final third is $+28$ for our agent against $-13$ for PPO. This is what
+the world model was meant to buy. The model keeps being refined from
+replayed data, while the policy it is compared against sees each batch
+once.
+
+We then turned our four changes off and ran the same code as plain
+DreamerV1, on the same task and budget. It scores no kills in 200 benchmark
+episodes. About half of those episodes end in a pit.
+Its own diagnostics explain the failure. Its tanh-Gaussian actor has no
+entropy term, so it collapses to nearly deterministic within a few hundred
+updates. After that it explores only through fixed noise. Its reward model
+also has no continuation head. The actor therefore optimises shaping terms
+and walks into holes, while imagining returns of $+75$ against a real
+$-0.09$ per step.
+
+\begin{table*}[t]
+\caption{Main results. Warm-up: flat arena, 20{,}000 steps, one cow, two
+seeds per arm. Benchmark: four biomes, 50{,}000 steps from the warm-up
+checkpoint, three cows and hazards, two seeds per arm. Kill episodes, kills
+and pit deaths are summed over seeds. Reward is the mean of the final
+third, averaged over seeds.}
+\label{tab:main}
+\centering
+\small
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{lccccc}
+\toprule
+& \multicolumn{2}{c}{\textbf{Warm-up (flat arena)}}
+& \multicolumn{3}{c}{\textbf{Benchmark (four biomes)}} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-6}
+\textbf{Agent} & Kill episodes & Reward, last 30
+& Kills & Pit deaths & Reward, final third \\
+\midrule
+Ours (world model)        & \best{78/129, 94/140 (63.8\,\%)} & \best{+105, +115}
+                          & \best{22 / 124} & \best{18} & \best{+28} \\
+PPO (model-free)          & 67/130, 124/162 (64.0\,\%) & +86, +130
+                          & 18 / 125 & 25 & $-13$ \\
+DreamerV1 (no additions)  & 0/99, 4/100 (2.0\,\%) & $-9$, +19
+                          & 0 / 200 & 99 & $-37$ \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{warmup_kill_rate.pdf}
+\caption{Warm-up on the flat arena. The curve is the fraction of the last
+10 episodes containing a kill. The line is the mean over seeds and the band
+is the range.}
+\label{fig:warmup}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{bench_reward.pdf}
+\caption{Four-biome benchmark. The curve is mean reward over the last 15
+episodes. Our agent improves across the run. PPO degrades from its warm
+start.}
+\label{fig:benchreward}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{bench_kills.pdf}
+\caption{Cumulative kills against environment steps on the four-biome
+benchmark, with one line per seed. Our agent keeps scoring late in the run.
+Plain DreamerV1 never scores.}
+\label{fig:benchkills}
+\end{figure}
+
+\subsection{Evaluating the world model itself}
+
+A world-model agent should be judged partly on the model. We score
+open-loop dreams on held-out demonstrations. A ridge readout maps the
+dreamed state to the cow's true bearing, distance and in-range flag. We
+also divide the dream's token error by the error of simply copying the
+current frame. A value below 1 means the dream beats assuming nothing
+moves. A run takes seconds and needs no Minecraft client.
+
+Table~\ref{tab:wm} gives the result for our main agent and for the improved
+agent of Section~\ref{sec:policy}. The model recovers whether the prey is
+within attack range well above chance, from its own imagination. The guided
+agent's model is the stronger of the two on every representation measure.
+The reward change that improved its behaviour therefore cost nothing in the
+model.
+
+\begin{table}[t]
+\caption{World-model quality on held-out biome demonstrations.
+``Posterior'' is the readout from the state inferred from real frames.
+$k{=}1$ and $k{=}8$ are open-loop dreams.}
+\label{tab:wm}
+\centering
+\small
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{lcc}
+\toprule
+& \textbf{Main agent} & \textbf{Guided agent} \\
+\midrule
+Posterior in-range $R^2$   & 0.51 & \best{0.70} \\
+Posterior bearing $R^2$    & 0.24 & \best{0.37} \\
+Dream in-range, $k{=}1$    & 0.41 & \best{0.62} \\
+Dream bearing, $k{=}1$     & 0.25 & \best{0.34} \\
+Token error ratio, $k{=}8$ & 1.71 & \best{1.17} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Measuring the Policy, and Improving It}
+\label{sec:policy}
+
+\subsection{A policy probe}
+
+The scorecard above grades the world model as a predictor. A kill, however,
+needs two things to go right. The model must describe the situation, and
+the \emph{actor} must then pick a sensible action. The scorecard only
+checks the first. So we added a second instrument for the second.
+
+The probe works like an exam with an answer key. We replay a held-out
+demonstration through the world model, so its memory is driven by real
+frames and real actions rather than by its own guesses. At every step we
+pause and ask the actor which action it would pick. We already know where
+the cow is, because Malmo tells us during recording, so we also know the
+sensible answer. Grading is then a matter of counting agreement. Three
+questions matter most. When the cow is off to one side, does the actor turn
+toward it? When the cow is ahead, in view and too far away, does the actor
+walk forward? When the cow is within reach, does the actor attack?
+
+The probe costs seconds, because it runs on recordings instead of live
+Minecraft. It also asks a narrow question. It measures single decisions
+taken from states the demonstrator visited, not whole hunts the agent
+drives itself.
+
+Fig.~\ref{fig:probe} gives the result. The middle bar of each group is the
+finding. With a cow visible, straight ahead and out of attack range, our
+agent moved toward it in 12\,\% of steps. PPO did so in 0.2\,\%. The
+scripted teacher did so in 76\,\%. Both agents spent much of their time
+turning on the spot.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{policy_probe.pdf}
+\caption{What the actor does with what the latent knows, on held-out biome
+demonstrations. Dotted lines mark the scripted teacher. The guided agent
+reaches the teacher's approach rate.}
+\label{fig:probe}
+\end{figure}
+
+\subsection{Why, and the fix}
+
+The reward had five shaping terms. None of them paid for \emph{being} near
+the prey. The approach term $\textrm{COEF}\cdot(d_{t-1}-d_t)$ telescopes.
+Over an episode it sums to
+$\textrm{COEF}\cdot(d_\textrm{start}-d_\textrm{end})$, whatever route the
+agent takes. Wandering away and coming back is therefore free. The two
+alignment terms are Ng-style potentials $\gamma\Phi'-\Phi$. They are
+policy-invariant by construction, so they are worth zero net discounted
+reward. The aim bonus fires only once the crosshair is already on the
+animal. What remains is a step penalty of $-0.02$. A policy that turns on
+the spot for 900 steps therefore forfeits almost nothing.
+
+We added two non-telescoping terms. They are deliberately \emph{not}
+policy-invariant. The first pays per step for proximity, as
+$\textrm{COEF}\cdot\max(0, 1-d/R)^{p}$. The second pays per step for
+facing, as $\textrm{COEF}\cdot\max(0,\cos(\textrm{heading}\cdot\pi))$. We
+also added a bonus inside attack range. Finally we moved the
+demonstrations and the warm-up from the flat arena to the biomes.
+
+The behaviour then changed completely. The guided agent turns toward the
+prey in 93.5\,\% of its turns, against the teacher's 96\,\%. It
+\textbf{approaches in 77.2\,\% of steps, against the teacher's 75.8\,\%}.
+It attacks in range in 71.4\,\%, against the teacher's 77.9\,\%. It spends
+23\,\% of its actions turning, instead of 56\,\%.
+
+This is not imitation. The guided agent agrees with the teacher on only
+57\,\% of individual actions. The earlier agents reproduced their own
+demonstrations on 97\,\%. The new behaviour also transfers. Probed on the
+flat arena, which it never trained in, it approaches in 67\,\% of steps
+against that teacher's 52\,\%. Table~\ref{tab:wm} showed the last point:
+its world model is the better of the two.
+
+\section{Conclusion}
+
+Our agent was given the same inputs, reward, demonstrations and step budget
+as the baselines. It ties PPO on a flat arena. It leads PPO on four natural
+biomes, with 22 kills to 18, fewer pit deaths, and a reward trend that
+improves where PPO's degrades. Plain DreamerV1, the same code with our four changes
+turned off, scores nothing at all. Measured as a predictor, our model recovers the prey's range and
+bearing from its own imagination well above chance.
+
+The more useful lesson came from measuring the actor rather than the score.
+Under the original reward no agent walked reliably toward prey it could
+see. This was true of ours and of PPO. The cause was the shaping. Every
+term either telescoped or was policy-invariant, so standing still cost
+almost nothing. Two reward terms written in a non-telescoping form raised
+the approach rate from 12\,\% to 77\,\%. They matched the scripted teacher
+on every behaviour we measure. They transferred to a world the agent never
+trained in. They improved the world model at the same time. On a
+long-horizon task with a shaped reward, we would now audit the shaping for
+policy-invariance before touching the architecture.
+
+\begin{thebibliography}{00}
+
+\bibitem{ha2018}
+D.~Ha and J.~Schmidhuber, ``Recurrent world models facilitate policy
+evolution,'' in \emph{Proc. Adv. Neural Inf. Process. Syst. (NeurIPS)},
+2018.
+
+\bibitem{planet}
+D.~Hafner, T.~Lillicrap, I.~Fischer, R.~Villegas, D.~Ha, H.~Lee, and
+J.~Davidson, ``Learning latent dynamics for planning from pixels,'' in
+\emph{Proc. Int. Conf. Mach. Learn. (ICML)}, 2019.
+
+\bibitem{dreamerv1}
+D.~Hafner, T.~Lillicrap, J.~Ba, and M.~Norouzi, ``Dream to control:
+Learning behaviors by latent imagination,'' in \emph{Proc. Int. Conf.
+Learn. Represent. (ICLR)}, 2020.
+
+\bibitem{dreamerv2}
+D.~Hafner, T.~Lillicrap, M.~Norouzi, and J.~Ba, ``Mastering Atari with
+discrete world models,'' in \emph{Proc. Int. Conf. Learn. Represent.
+(ICLR)}, 2021.
+
+\bibitem{dreamerv3}
+D.~Hafner, J.~Pasukonis, J.~Ba, and T.~Lillicrap, ``Mastering diverse
+domains through world models,'' arXiv:2301.04104, 2023.
+
+\bibitem{daydreamer}
+P.~Wu, A.~Escontrela, D.~Hafner, K.~Goldberg, and P.~Abbeel, ``DayDreamer:
+World models for physical robot learning,'' in \emph{Proc. Conf. Robot
+Learn. (CoRL)}, 2022.
+
+\bibitem{ppo}
+J.~Schulman, F.~Wolski, P.~Dhariwal, A.~Radford, and O.~Klimov, ``Proximal
+policy optimization algorithms,'' arXiv:1707.06347, 2017.
+
+\bibitem{gae}
+J.~Schulman, P.~Moritz, S.~Levine, M.~Jordan, and P.~Abbeel,
+``High-dimensional continuous control using generalized advantage
+estimation,'' in \emph{Proc. Int. Conf. Learn. Represent. (ICLR)}, 2016.
+
+\bibitem{malmo}
+M.~Johnson, K.~Hofmann, T.~Hutton, and D.~Bignell, ``The Malmo platform for
+artificial intelligence experimentation,'' in \emph{Proc. Int. Joint Conf.
+Artif. Intell. (IJCAI)}, 2016.
+
+\bibitem{dinov2}
+M.~Oquab \emph{et al.}, ``DINOv2: Learning robust visual features without
+supervision,'' \emph{Trans. Mach. Learn. Res.}, 2024.
+
+\bibitem{dinowm}
+G.~Zhou, H.~Pan, Y.~LeCun, and L.~Pinto, ``DINO-WM: World models on
+pre-trained visual features enable zero-shot planning,''
+arXiv:2411.04983, 2024.
+
+\bibitem{asymmetric}
+L.~Pinto, M.~Andrychowicz, P.~Welinder, W.~Zaremba, and P.~Abbeel,
+``Asymmetric actor critic for image-based robot learning,'' in \emph{Proc.
+Robot.: Sci. Syst. (RSS)}, 2018.
+
+\bibitem{gru}
+K.~Cho, B.~van Merri\"{e}nboer, C.~Gulcehre, D.~Bahdanau, F.~Bougares,
+H.~Schwenk, and Y.~Bengio, ``Learning phrase representations using RNN
+encoder--decoder for statistical machine translation,'' in \emph{Proc.
+Conf. Empir. Methods Nat. Lang. Process. (EMNLP)}, 2014.
+
+\end{thebibliography}
+
+\end{document}

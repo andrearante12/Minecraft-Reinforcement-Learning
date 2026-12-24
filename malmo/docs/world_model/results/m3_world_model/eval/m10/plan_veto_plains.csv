@@ -1,0 +1,11 @@
+episode,outcome,reward,steps,kills,world_seed,biome,ms_per_action,label
+1,timeout,-37.471,900,0,85253262,plains,29.43,"dreamer_video + planner (C=4, K=8, H=8, mean)"
+2,timeout,-67.468,900,0,85253262,plains,27.94,"dreamer_video + planner (C=4, K=8, H=8, mean)"
+3,timeout,-36.94,900,0,85253262,plains,27.95,"dreamer_video + planner (C=4, K=8, H=8, mean)"
+4,lava,-27.724,41,0,85253262,plains,26.86,"dreamer_video + planner (C=4, K=8, H=8, mean)"
+5,timeout,-57.935,900,0,85253262,plains,28.18,"dreamer_video + planner (C=4, K=8, H=8, mean)"
+6,stuck_in_pit,-8.718,130,0,85253262,plains,28.46,"dreamer_video + planner (C=4, K=8, H=8, mean)"
+7,timeout,-40.429,900,0,85253262,plains,27.1,"dreamer_video + planner (C=4, K=8, H=8, mean)"
+8,stuck_in_pit,-31.166,90,0,85253262,plains,31.42,"dreamer_video + planner (C=4, K=8, H=8, mean)"
+9,timeout,-30.503,900,0,85253262,plains,29.88,"dreamer_video + planner (C=4, K=8, H=8, mean)"
+10,timeout,126.006,900,1,85253262,plains,28.36,"dreamer_video + planner (C=4, K=8, H=8, mean)"

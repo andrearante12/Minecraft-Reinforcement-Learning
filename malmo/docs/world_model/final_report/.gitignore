@@ -1,0 +1,11 @@
+# LaTeX build intermediates. main.pdf is committed on purpose.
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.synctex.gz
+*.toc
+main_full_backup.tex

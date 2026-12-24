@@ -24,6 +24,11 @@ Keyboard mapping (standard Minecraft):
 Controls:
     Enter = finish current episode (reset)
     Esc   = stop recording and save
+
+hunting_vision records a frames demo DIRECTORY (utils/demo_io.py: camera frame
++ proprio + action per step) instead of JSON; Space = jump_forward there. Start
+the env server with the same MALMO_HUNT_LEVEL you pass here (default: cfg).
+    python Malmo/rl/utils/record_demos.py --env hunting_vision --port 9999
 """
 
 import sys
@@ -60,12 +65,18 @@ from training.configs.simple_jump_cfg     import SimpleJumpCFG
 from training.configs.one_block_gap_cfg   import OneBlockGapCFG
 from training.configs.three_block_gap_cfg import ThreeBlockGapCFG
 from training.configs.bridging_cfg        import BridgingCFG
+from training.configs.hunting_cfg          import HuntingCFG
+from training.configs.hunting_wild_cfg     import HuntingWildCFG
+from training.configs.hunting_vision_cfg   import HuntingVisionCFG
 
 ENV_CONFIGS = {
     "simple_jump":     SimpleJumpCFG,
     "one_block_gap":   OneBlockGapCFG,
     "three_block_gap": ThreeBlockGapCFG,
     "bridging":        BridgingCFG,
+    "hunting":         HuntingCFG,
+    "hunting_wild":    HuntingWildCFG,
+    "hunting_vision":  HuntingVisionCFG,
 }
 
 # Action indices matching base_cfg.py DEFAULT_ACTIONS
@@ -199,6 +210,108 @@ def translate_keys_to_action_bridging():
     return None
 
 
+def translate_keys_to_action_hunting():
+    """Read held keys and translate to hunting action index (11 actions).
+
+    Hunting action space:
+        0: move_forward   1: move_backward  2: strafe_left   3: strafe_right
+        4: sprint_forward 5: turn_left      6: turn_right    7: look_up
+        8: look_down      9: attack        10: no_op
+
+    Controls:
+        W/S/A/D = move   Ctrl+W = sprint   Arrows = turn/look
+        X or F  = attack (manually fire; auto-attack also handles this in env)
+    """
+    w     = keyboard.is_pressed("w")
+    s     = keyboard.is_pressed("s")
+    a     = keyboard.is_pressed("a")
+    d     = keyboard.is_pressed("d")
+    ctrl  = keyboard.is_pressed("ctrl")
+    up    = keyboard.is_pressed("up")
+    down  = keyboard.is_pressed("down")
+    left  = keyboard.is_pressed("left")
+    right = keyboard.is_pressed("right")
+    atk   = keyboard.is_pressed("x") or keyboard.is_pressed("f")
+
+    if atk:
+        return 9   # attack
+    if ctrl and w:
+        return 4   # sprint_forward
+    if w:
+        return 0   # move_forward
+    if s:
+        return 1   # move_backward
+    if a:
+        return 2   # strafe_left
+    if d:
+        return 3   # strafe_right
+    if left:
+        return 5   # turn_left
+    if right:
+        return 6   # turn_right
+    if up:
+        return 7   # look_up
+    if down:
+        return 8   # look_down
+    return None
+
+
+def translate_keys_to_action_hunting_vision():
+    """hunting_vision = hunting's 11 actions + 11: jump_forward (Space)."""
+    if keyboard.is_pressed("space"):
+        return 11
+    return translate_keys_to_action_hunting()
+
+
+def record_vision(args, cfg):
+    """Human demos for the pixels + proprio task -> frames demo directory."""
+    from utils.demo_io import DemoWriter
+    from training.configs.hunting_vision_cfg import apply_hunt_level
+    level = apply_hunt_level(cfg)
+    out_dir = args.output or os.path.join(PARKOUR_ROOT, "..", "demos",
+                                          "{0}_{1}_L{2}".format(args.env, cfg.PREY, level))
+    writer = DemoWriter(out_dir, args.env)
+    env = EnvClient(cfg.INPUT_SIZE, port=args.port, video=True,
+                    frame_shape=(cfg.VIDEO_HEIGHT, cfg.VIDEO_WIDTH, cfg.VIDEO_CHANNELS))
+    action_names = [a[0] for a in cfg.ACTIONS]
+    no_op = action_names.index("no_op")
+    print("=" * 60)
+    print("Vision demo recorder — {0} L{1} -> {2} ({3} episodes so far)".format(
+        args.env, level, out_dir, len(writer)))
+    print("  W/S/A/D move  Ctrl+W sprint  Space jump_forward  Arrows turn/look")
+    print("  X/F attack    Enter = finish episode   Esc = save & quit")
+    print("=" * 60)
+    running = True
+    try:
+        while running:
+            vec, frame = env.reset(force_reset=True)
+            writer.begin_episode()
+            done, outcome, total, n = False, "manual_reset", 0.0, 0
+            while not done and n < args.max_steps:
+                if keyboard.is_pressed("esc"):
+                    running = False
+                    break
+                if keyboard.is_pressed("enter"):
+                    break
+                act = translate_keys_to_action_hunting_vision()
+                act = no_op if act is None else act
+                (next_vec, next_frame), reward, done, info = env.step(act)
+                writer.add(frame, vec, act, reward, done, privileged=info.get("privileged"))
+                vec, frame = next_vec, next_frame
+                total += reward
+                n += 1
+                if done:
+                    outcome = info.get("outcome", "unknown")
+                time.sleep(args.tick_rate)
+            name = writer.end_episode(outcome, source="human")
+            print("  episode: {0} steps, reward {1:.2f}, {2} -> {3}".format(n, total, outcome, name))
+    except KeyboardInterrupt:
+        print("\nInterrupted (finished episodes are saved).")
+    finally:
+        env.close()
+    print("Demo set: {0} episodes in {1}".format(len(writer), out_dir))
+
+
 def parse_args():
     parser = argparse.ArgumentParser(description="Record human demonstrations")
     parser.add_argument("--env", type=str, required=True,
@@ -218,6 +331,8 @@ def parse_args():
 def record():
     args = parse_args()
     cfg = ENV_CONFIGS[args.env]
+    if getattr(cfg, "OBS_MODE", "full") == "proprio":
+        return record_vision(args, cfg)
 
     # Select the correct key translator and action names for this env
     if args.env == "bridging":
@@ -225,6 +340,8 @@ def record():
             print("ERROR: 'mouse' package required for bridging. Install with: pip install mouse")
             sys.exit(1)
         key_translator = translate_keys_to_action_bridging
+    elif args.env in ("hunting", "hunting_wild"):
+        key_translator = translate_keys_to_action_hunting
     else:
         key_translator = translate_keys_to_action
     action_names = [a[0] for a in cfg.ACTIONS]
@@ -376,12 +493,20 @@ def record():
 
                 # Record all actions sequentially, all using obs_prev.
                 # Camera steps carry a target_yaw or target_pitch for closed-loop replay.
+                # Full-transition fields (reward, next_obs, done) are always saved so
+                # the demo buffer can train the world model as well as the BC anchor.
                 for item in actions_to_record:
                     if isinstance(item, tuple):
                         rec_action, extra = item
                     else:
                         rec_action, extra = item, {}
-                    step_record = {"obs": obs_prev.tolist(), "action": int(rec_action)}
+                    step_record = {
+                        "obs":      obs_prev.tolist(),
+                        "action":   int(rec_action),
+                        "reward":   float(reward),
+                        "next_obs": obs.tolist(),
+                        "done":     bool(done),
+                    }
                     step_record.update(extra)
                     steps.append(step_record)
                     placed = " [PLACED #{0}]".format(prev_blocks_placed) if rec_action == 10 and prev_blocks_placed > 0 else ""
