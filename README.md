@@ -6,6 +6,37 @@ Built-in tasks include parkour (jumping across gaps), block-bridging, and a hunt
 
 ---
 
+## Demo: parkour and bridging, with the policy network live
+
+<p align="center">
+  <img src="malmo/docs/demo_videos/parkour_policy_replay.gif"
+       width="880" alt="Parkour agent next to a live view of its policy network">
+</p>
+
+<p align="center">
+  <img src="malmo/docs/demo_videos/bridging_policy_replay.gif"
+       width="880" alt="Bridging agent next to a live view of its policy network, synced to the clip">
+</p>
+
+Each clip plays next to a view of the actor-critic network. The middle panel
+is the observation going in (on-ground flag, velocity or inventory, goal
+offset, and for bridging the top-down grid of placed blocks) and the hidden
+activations it produces. The right panel is the policy's probability over
+every action and the critic's value estimate.
+
+The bridging panel is a real replay of the SB3 PPO baseline
+(`sb3_bridging_diagonal_x4_baseline`, episode reward +451), synced frame for
+frame to the clip: each step shows the policy state just before the action
+you see played. The parkour panel is illustrative. It shows the network's
+layout and the kind of signals it carries, but its values were not recorded
+from the trained policy, and it is not synced to the clip.
+
+Full-resolution versions:
+[parkour_policy_replay.mp4](malmo/docs/demo_videos/parkour_policy_replay.mp4) ·
+[bridging_policy_replay.mp4](malmo/docs/demo_videos/bridging_policy_replay.mp4)
+
+---
+
 ## Demo: world models for hunting
 
 <p align="center">
